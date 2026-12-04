@@ -705,19 +705,19 @@ public final class ChatStudyYaclScreen {
             return;
         }
         if (!java.util.Objects.equals(LAST_SOURCE_LANG, t.sourceLanguage)) {
-            reportLang("入站源语言", t.sourceLanguage, true);
+            reportLang("chatstudy.ui.opt.inSource", t.sourceLanguage, true);
             LAST_SOURCE_LANG = t.sourceLanguage;
         }
         if (!java.util.Objects.equals(LAST_TARGET_LANG, t.targetLanguage)) {
-            reportLang("入站目标语言", t.targetLanguage, false);
+            reportLang("chatstudy.ui.opt.inTarget", t.targetLanguage, false);
             LAST_TARGET_LANG = t.targetLanguage;
         }
         if (!java.util.Objects.equals(LAST_OUT_SOURCE_LANG, t.outgoingSourceLanguage)) {
-            reportLang("出站源语言", t.outgoingSourceLanguage, false);
+            reportLang("chatstudy.ui.opt.outSource", t.outgoingSourceLanguage, false);
             LAST_OUT_SOURCE_LANG = t.outgoingSourceLanguage;
         }
         if (!java.util.Objects.equals(LAST_OUT_TARGET_LANG, t.outgoingTargetLanguage)) {
-            reportLang("出站目标语言", t.outgoingTargetLanguage, true);
+            reportLang("chatstudy.ui.opt.outTarget", t.outgoingTargetLanguage, true);
             LAST_OUT_TARGET_LANG = t.outgoingTargetLanguage;
         }
     }
