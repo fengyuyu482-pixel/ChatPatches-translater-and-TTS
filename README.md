@@ -1,84 +1,122 @@
 <div align="center">
 
-# ChatStudy
+# ChatStudy — 我的世界聊天实时翻译 & 语音朗读
 
-**Minecraft 聊天双向实时翻译 & 语音朗读（Chat Patches 扩展）**
+**基于 Chat Patches 的扩展示例：看懂老外说话 · 发中文自动翻外语 · 还能把聊天念出来**
 
-[![MC 1.21.11](https://img.shields.io/badge/MC-1.21.11%20Fabric-62b47a?style=flat-square)](https://fabricmc.net/)
-[![Free](https://img.shields.io/badge/%E5%85%8D%E8%B4%B9%E6%BA%90-%E8%A3%85%E4%B8%8A%E5%B0%B1%E8%83%BD%E7%94%A8-34d399?style=flat-square)](#-推荐-api-与本地模型)
-[![LGPL-3.0](https://img.shields.io/badge/License-LGPL--3.0-blue?style=flat-square)](LICENSE)
-
-[快速开始](#-快速开始) · [主要特性](#-主要特性) · [效果预览](#-效果预览) · [模型与 API](#-推荐-api-与本地模型)
-
-<br/>
-
-<!-- 📸 图 1（镇楼首图）：聊天框内「入站译文 + 输入中文按回车弹出英文预览条」。拍好后直接拖到这里替换本行 -->
-<!-- <img src="你的图片链接" width="85%" alt="双向翻译与回车预览效果" /> -->
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11%20Fabric-62b47a?style=flat-square)](https://fabricmc.net/)
+[![License](https://img.shields.io/badge/License-LGPL--3.0-blue?style=flat-square)](LICENSE)
 
 </div>
 
----
+## 📑 目录索引
 
-## ✨ 主要特性
-
-- **看懂外文**：别人说的话自动译成你的语言（支持 85 种语言），保留原格式与缩写黑话
-- **先预览再发**：打中文按一次 `Enter` 在输入框上方预览外文，再按 `Enter` 发送、`Esc` 退回修改
-- **装上就能用**：内置免费免 Key 引擎（Microsoft Edge / B站 Index-Translate），也支持 DeepSeek 与本地模型
-- **能直接念出来**：支持系统离线语音、GPT-SoVITS、Piper、Kokoro 等语音朗读
-
----
-
-## 🚀 快速开始
-
-1. 安装前置：[Fabric API](https://modrinth.com/mod/fabric-api) + [YACL v3](https://modrinth.com/mod/yacl)
-2. 下载右侧 **[Releases](../../releases)** 中的 `.jar` 放入 `.minecraft/mods/`
-3. 进游戏按 `T` 打开聊天框 → 点右下角 **⚙️ 齿轮** 即可配置（对聊天消息**右键**可单独翻译/朗读）
+1. [一、借物表与感谢](#-一借物表与感谢)
+2. [二、按钮在哪 & 整体效果](#-二按钮在哪--整体效果)
+3. [三、聊天翻译怎么配（别人说的 & 我发的话）](#-三聊天翻译怎么配别人说的--我发的话)
+   - [本地翻译模型小索引（下载 / 占用 / 速度 / 注意事项）](#本地翻译模型小索引)
+4. [四、语音朗读 TTS 怎么配（把聊天念出来）](#-四语音朗读-tts-怎么配把聊天念出来)
+   - [本地语音模型小索引（下载 / 占用 / 速度 / 注意事项）](#本地语音模型小索引)
 
 ---
 
-## 📸 效果预览
+## 一、借物表与感谢
 
-| 🖱️ 单条右键菜单 | 🌐 85 种语言选择 | ⚙️ 内置中文设置 |
+> 本模组基于 **[Chat Patches](https://github.com/mrbuilder1961/ChatPatches)** 二开制作，完整保留了原版的全部聊天增强功能，并严格遵守开源协议 **LGPL-3.0**（详见 [LICENSE](LICENSE) 与 [LICENSES/THIRD-PARTY.md](LICENSES/THIRD-PARTY.md)）。
+
+| 借用项目 / 组件 | 用在哪 | 开源协议 |
+|---|---|---|
+| **[Chat Patches](https://github.com/mrbuilder1961/ChatPatches)** | 基础模组（聊天记录、时间戳、搜索、右键菜单等） | LGPL-3.0 |
+| **[franc](https://github.com/wooorm/franc)** | 语言列表与文字归类参考 | MIT |
+| **[Roughly Enough Items (REI)](https://github.com/shedaniel/RoughlyEnoughItems)** | 聊天界面里那个设置齿轮的图标素材 | MIT |
+
+**特别感谢**：**mrbuilder1961**（Chat Patches 原作者）、**Titus Wormer**（franc 作者）、**shedaniel**（REI 作者），以及 **Fabric / YACL / Mod Menu** 开发团队。
+
+---
+
+## 二、按钮在哪 & 整体效果
+
+### 1. 怎么打开设置和菜单？
+- **设置齿轮 ⚙️**：打开聊天框（按 `T`），屏幕准星右下方一点有个 **齿轮图标**（如果不顺手，进设置「聊天与记录」可以调 X/Y 位置，或者直接从 **Mod Menu** 里点进来）。
+- **单条消息菜单**：打开聊天框，**鼠标右键**点任意一条聊天记录，可以单独重新翻译、朗读或复制。
+- **自己发消息预览**：输入中文后按 **1 次回车**，输入框上方会弹出翻译好的外文预览条；确认没问题**再按 1 次回车**发送，想改字按 **`Esc`** 退回（私聊 `/msg` `/tell` 也能用，只会翻正文不翻命令）。
+
+### 2. 效果截图预览
+
+> 拍好对应截图后，在 GitHub 网页编辑本文件直接把图片拖进对应位置即可：
+
+<!-- 📸 图 1（整体镇楼图）：别人发的英文已自动翻好 + 自己打中文按一次回车弹出外文预览条 -->
+**整体聊天效果（自动翻译 + 发送前预览）**
+*(这里拖入图 1)*
+
+| 右键单条消息菜单 | 齿轮打开的设置界面 | 选语言弹窗 |
 | :---: | :---: | :---: |
 | <!-- 📸 图 2 --> *(拖入图 2)* | <!-- 📸 图 3 --> *(拖入图 3)* | <!-- 📸 图 4 --> *(拖入图 4)* |
 
 ---
 
-## 📚 进阶文档（按需展开）
+## 三、聊天翻译怎么配（别人说的 & 我发的话）
 
-<details id="-推荐-api-与本地模型">
-<summary><b>推荐 API 厂家与本地模型 / 语音资源</b></summary>
+模组里**装好就已经内置了免费接口**，不想花钱也不想装本地软件的玩家，进游戏直接就能用；如果你希望翻译更准（特别是游戏黑话/长句子），或者想断网也能用，可以再配在线 API 或本地模型。
 
-<br/>
+### 1. 在线接口（内置免费 & 推荐厂家）
 
-**翻译源**
-- **免费免 Key（内置）**：Microsoft Edge 翻译 · [B站 Index-Translate](https://github.com/bilibili/Index-Translate) · [MyMemory](https://mymemory.translated.net/doc/spec.php)
-- **云端 API（最准）**：[DeepSeek 开放平台](https://platform.deepseek.com/) · [硅基流动 SiliconFlow](https://cloud.siliconflow.cn/)
-- **本地离线模型**：[腾讯混元 Hy-MT2](https://huggingface.co/tencent)（中英专用小模型） · [Ollama](https://ollama.com/) · [LM Studio](https://lmstudio.ai/)
+| 名称 | 要不要钱 / Key | 实测感受 | 地址 / 怎么填 |
+|---|---|---|---|
+| **Google / Edge 翻译** | **免费免 Key** | 模组自带，速度快、日常聊天最稳（需要网络能连上） | 设置里默认已开，不用填 |
+| **B站 Index-Translate** | **免费免 Key** | 国内直连快，二次元和口语翻得很自然 | 已内置（`index-translate.bilibili.com/v1`） |
+| **MyMemory** | **免费免 Key** | 适合短句兜底，每天有免费额度 | 已内置，不用填 |
+| **DeepSeek（推荐付费）** | 充几块钱能用很久 | **游戏黑话、语境理解最强**，模型填 `deepseek-chat` | [DeepSeek 开放平台申请](https://platform.deepseek.com/) |
+| **硅基流动 SiliconFlow** | 注册送体验额度 | 聚合了 Qwen、DeepSeek 等多家模型，国内直连 | [硅基流动官网](https://cloud.siliconflow.cn/) |
+| **智谱开放平台 / 阿里云百炼** | 均有免费体验或低价模型 | 国内大厂稳如老狗，支持通用 OpenAI 格式接口 | [智谱 AI](https://open.bigmodel.cn/) · [阿里云百炼](https://bailian.console.aliyun.com/) |
 
-**语音朗读 (TTS)**
-- 系统自带语音（免装） · [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) · [Piper](https://github.com/rhasspy/piper) · [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)
+> **怎么区分「别人说的」和「我发的话」**：
+> 点开齿轮 → **「翻译」**，上面可以分别选「别人发的话翻成什么」（比如自动 → 简体中文），以及「我发的话要不要顺便翻成外语」（比如简体中文 → 英语），还能勾选「先预览再发」防社死。
 
-</details>
+---
 
-<details>
-<summary><b>功能入口大全、术语包与源码构建</b></summary>
+<h3 id="本地翻译模型小索引">2. 本地翻译模型小索引（自己电脑跑，免费且不限次数）</h3>
 
-<br/>
+> 以下本地运行框架均走 OpenAI 兼容地址，**目前游戏里的「混元 Hy-MT2」和「Ollama / LM Studio」我已实测跑通**，另外也列了同样靠谱的轻量化替代模型供选：
 
-- **打开设置**：聊天框右下角 **⚙️ 齿轮** / Mod Menu → `Chat Patches`
-- **出站预览**：输入中文按 `Enter` 预览 → 再按 `Enter` 发送 / `Esc` 取消（支持 `/msg` 私聊指令）
-- **术语包路径**：`.minecraft/config/chatpatches/glossary/*.json`（内置通用包与 `mia.json`）
-- **配置文件**：`.minecraft/config/chatpatches/` 下的 `1-translate.json` ~ `5-record.json`
-- **构建产物**（需 JDK 25）：`./gradlew :1.21.11-fabric:build` → `versions/1.21.11-fabric/build/libs/`
+| 模型 / 工具 | 怎么下载（官方地址） | 内存 / 显存占用 | 推理速度 | 实测情况 & 注意事项 |
+|---|---|---|---|---|
+| **腾讯混元 `Hy-MT2-1.8B`** *(已实测)* | [HuggingFace](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF) · [国内镜像](https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF) | **约 1.2 GB 显存**（Q4 量化文件约 1GB），纯 CPU 需约 2GB 内存 | GPU **0.2–0.5 秒**出字<br>CPU 约 1–2 秒 | **专职翻译小钢炮**，游戏里专用一栏（默认端口 `8090`），只翻不聊，占用极小；注意它主要专精中/英互译 |
+| **Ollama（跑 `qwen2.5:3b` / `7b`）** *(已实测)* | [Ollama 官网](https://ollama.com/) | `3B` 约占 **2.5 GB**<br>`7B` 约占 **5 GB** | GPU **0.4–1 秒**<br>纯 CPU 约 2–5 秒 | 安装后命令行敲 `ollama run qwen2.5:3b` 就能启动，模组填 `http://127.0.0.1:11434/v1`；小语种（日/韩/俄/西）比混元强 |
+| **LM Studio（图形界面）** *(推荐)* | [LM Studio 官网](https://lmstudio.ai/) | 看选的模型（推荐 `Qwen2.5-3B` / `Gemma-2-2B` 约 **2–3 GB**） | GPU **0.5 秒左右** | 不想敲黑框命令行的可以用它，点几下鼠标下模型并点 Start Server（默认端口 `1234`）就行 |
+| **Sakura / GalTransl 类小模型** *(推荐替代)* | [HuggingFace 搜 SakuraLLM](https://huggingface.co/SakuraLLM) | 1.5B–7B 约 **1.5–5 GB** | GPU **0.5 秒左右** | 如果主要玩日服/翻日语二次元黑话，用 Ollama 或 LM Studio 挂 Sakura 翻日语比通用模型更贴切 |
 
-</details>
+> **⚠️ 本地跑的注意事项**：一边开《我的世界》打光影、一边挂本地模型时，**显卡显存（VRAM）别吃满**。8G 显存以下强烈建议只跑 `Hy-MT2-1.8B` 或 `Qwen2.5-3B` 这种 1~3GB 的小模型，不然 MC 帧数会掉。
 
-<details>
-<summary><b>开源协议与致谢（LGPL-3.0）</b></summary>
+---
 
-<br/>
+## 四、语音朗读 TTS 怎么配（把聊天念出来）
 
-基于 **[Chat Patches](https://github.com/mrbuilder1961/ChatPatches)**（LGPL-3.0）二开，详见 [LICENSE](LICENSE) 与 [LICENSES/THIRD-PARTY.md](LICENSES/THIRD-PARTY.md)。感谢 **mrbuilder1961**、[franc](https://github.com/wooorm/franc)、[REI](https://github.com/shedaniel/RoughlyEnoughItems) 及 Fabric / YACL 团队。
+不想边玩游戏边盯左下角聊天框时，可以打开朗读功能让电脑帮你念出来（支持分别设置「念别人」「念自己」「念原文还是念译文」）。
 
-</details>
+### 1. 免折腾方案：系统自带语音 & 在线接口
+- **Windows 系统自带语音（最省事）**：不用装任何东西，点开齿轮 → **「朗读」** → 启用 **系统语音** 就能直接响，几乎不占额外内存和 CPU，延迟约 **0.2 秒**；缺点是声音偏机械（微软语音库味道）。
+- **在线朗读（OpenAI 兼容）**：支持接入 OpenAI `/v1/audio/speech` 或国内云端语音中转（例如 [硅基流动 CosyVoice / FishSpeech API](https://cloud.siliconflow.cn/)），不吃自己电脑硬件，延迟约 **0.5–1.5 秒**。
+
+---
+
+<h3 id="本地语音模型小索引">2. 本地语音模型小索引（开源免费，声音好听）</h3>
+
+> **目前游戏里的 Piper、Kokoro、GPT-SoVITS 均已实测接入通过**，按你的电脑配置和需求挑一个就行：
+
+| 语音引擎 | 下载 / 开源地址 | 硬件占用（内存/显存/CPU） | 出声音速度 | 实测效果 & 避坑注意事项 |
+|---|---|---|---|---|
+| **Piper TTS** *(已实测，低配首选)* | [Piper GitHub](https://github.com/rhasspy/piper) | **纯 CPU 运行**，内存仅占 **150–300 MB**，CPU 占用极低 | **0.1–0.3 秒**秒出声 | **最轻量！** 支持中/英/日/俄/法/德等 30+ 语言（中文推荐 `zh_CN-huayan-medium`）。需要跑配套的 `piper_server.py`（默认端口 `8100`），一边开 MC 完全不卡 |
+| **Kokoro-82M** *(已实测，英文最强)* | [Kokoro-82M 模型](https://huggingface.co/hexgrad/Kokoro-82M)<br>[Kokoro-FastAPI 服务端](https://github.com/remsky/Kokoro-FastAPI) | **GPU 约占 0.5–1 GB 显存**（也可纯 CPU 跑，占内存约 500MB） | GPU **0.2–0.5 秒**<br>CPU 约 1–2 秒 | **体积小但声音极其自然**（仅 82M 参数），说英语比系统语音强十倍。服务端默认端口 `8880`（模组里默认配的是 `8101`，用的时候记得把两边端口改成一样的） |
+| **GPT-SoVITS** *(已实测，音色克隆天花板)* | [GPT-SoVITS GitHub](https://github.com/RVC-Boss/GPT-SoVITS) | **比较吃显卡**：建议 **4GB+ 显存**（占 2–3.5 GB 显存，内存约 2–4 GB）；不建议纯 CPU 跑 | GPU **1–3 秒**左右（句子越长越久） | **可以用任意喜欢的角色/主播音色念聊天！**<br>⚠️ **注意**：1) 默认跑 `api.py`（端口 `9880`），模组里必须填一条**参考音频 `.wav` 的本地绝对路径**；2) 想要像特定角色，需要**自己收集 5~10 秒干声或花时间训练专属模型**（或去网上找别人练好的开源底模），且和光影一起开要注意显存 |
+| **Fish Speech / CosyVoice** *(推荐扩展)* | [Fish Speech](https://github.com/fishaudio/fish-speech) · [CosyVoice](https://github.com/FunAudioLLM/CosyVoice) | 需 **4GB 显存左右** | GPU **1–2 秒** | 如果想做中文自然情绪朗读，这两个开源项目也很靠谱，配个 OpenAI 兼容服务端接进「在线朗读」那一栏就能直接用 |
+
+---
+
+## 📦 简单安装提醒
+
+需要准备 3 个前置放进 `.minecraft/mods/`：
+1. **[Fabric Loader](https://fabricmc.net/use/)** ≥ `0.19.0`（对应游戏版本 **1.21.11**）
+2. **[Fabric API](https://modrinth.com/mod/fabric-api)**
+3. **[Yet Another Config Lib (YACL)](https://modrinth.com/mod/yacl)** v3
+*(可选装 [Mod Menu](https://modrinth.com/mod/modmenu)，不装也能直接从聊天框点 ⚙️ 齿轮进设置)*
