@@ -225,11 +225,21 @@ public final class GlossaryPack {
                     return;
                 }
             }
-            copyResourcePack("common.json", dir.resolve("common.json"));
-            copyResourcePack("mia.json", dir.resolve("mia.json"));
-            ChatPatches.LOGGER.info("[chatpatch] 已从默认表释放术语包: {}（common.json + mia.json）", dir.toAbsolutePath());
+            refreshOfficialPacks(dir);
         } catch (Exception e) {
             ChatPatches.LOGGER.warn("[chatpatch] 初始化术语表文件夹失败: {}", e.toString());
+        }
+    }
+
+    /** 仅更新官方内置术语包（common.json + mia.json），不影响用户自己的术语表文件。 */
+    public static void refreshOfficialPacks(Path dir) {
+        try {
+            Files.createDirectories(dir);
+            copyResourcePack("common.json", dir.resolve("common.json"));
+            copyResourcePack("mia.json", dir.resolve("mia.json"));
+            ChatPatches.LOGGER.info("[chatpatch] 已更新官方术语包: {}（common.json + mia.json）", dir.toAbsolutePath());
+        } catch (Exception e) {
+            ChatPatches.LOGGER.warn("[chatpatch] 更新官方术语表失败: {}", e.toString());
         }
     }
 

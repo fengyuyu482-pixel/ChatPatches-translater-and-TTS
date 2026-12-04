@@ -212,6 +212,7 @@ public class Config {
      */
     public static Config initialize() {
         FabricLoader f = FabricLoader.getInstance();
+        obro1961.chatpatches.translate.ConfigStore.ensureConfigVersion(f.getConfigDir());
 		boolean accessibleInGame = f.isModLoaded("modmenu") || (f.isModLoaded("catalogue") && f.isModLoaded("menulogue"));
 
 		// ensures yacl config is used if available
@@ -524,12 +525,6 @@ public class Config {
 			if(!path.equals(PATH) && config.boundary) {
 				config.boundary = false;
 				LOGGER.info("[chatpatch] 跨维度分界线默认关闭（用户：不是换服，不需要）；要恢复把 boundary 改 true");
-				serialize();
-			}
-			// 迁移旧版以屏幕中心为原点的默认齿轮偏移 (72, -64) -> 新版以聊天栏右下角为原点 (0, 0)
-			if(config.gearOffsetX == 72 && config.gearOffsetY == -64) {
-				config.gearOffsetX = 0;
-				config.gearOffsetY = 0;
 				serialize();
 			}
 		} catch(IOException | NoSuchElementException e) {

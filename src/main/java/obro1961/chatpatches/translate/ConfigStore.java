@@ -27,6 +27,9 @@ import java.util.List;
  */
 public final class ConfigStore {
 
+    /** 配置结构版本号：每次默认配置或字段结构变更时递增，旧版本配置将自动重建（保留 chatlogs 与用户术语表）。 */
+    public static final int CONFIG_VERSION = 2;
+
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting()
             .disableHtmlEscaping()
@@ -38,12 +41,61 @@ public final class ConfigStore {
     private static TranslateConfig translate;
     private static ReadAloudConfig readAloud;
     private static obro1961.chatpatches.chatlog.RecordConfig record;
+    private static boolean versionChecked;
 
     private ConfigStore() {
     }
 
+    /**
+     * 启动早期检查配置版本：若低于 {@link #CONFIG_VERSION}，自动清理旧模组配置文件并更新官方术语包，
+     * 完全保留 {@code chatlogs/} 与用户自定义术语表。
+     */
+    public static synchronized void ensureConfigVersion(Path configDir) {
+        if (versionChecked) {
+            return;
+        }
+        versionChecked = true;
+        Path cpDir = configDir.resolve("chatpatches");
+        Path versionFile = cpDir.resolve(".config-version");
+        int diskVersion = 0;
+        if (Files.isRegularFile(versionFile)) {
+            try {
+                diskVersion = Integer.parseInt(Files.readString(versionFile, StandardCharsets.UTF_8).trim());
+            } catch (Exception ignored) {
+                diskVersion = 0;
+            }
+        }
+        if (diskVersion >= CONFIG_VERSION) {
+            return;
+        }
+        try {
+            Files.createDirectories(cpDir);
+            List<Path> targets = List.of(
+                    cpDir.resolve("1-translate.json"),
+                    cpDir.resolve("2-readaloud.json"),
+                    cpDir.resolve("3-display.json"),
+                    cpDir.resolve("4-glossary.json"),
+                    cpDir.resolve("5-record.json"),
+                    cpDir.resolve("translate.json"),
+                    cpDir.resolve("readAloud.json"),
+                    cpDir.resolve("说明.txt"),
+                    configDir.resolve("chatpatches.json")
+            );
+            for (Path p : targets) {
+                Files.deleteIfExists(p);
+            }
+            GlossaryPack.refreshOfficialPacks(cpDir.resolve("glossary"));
+            Files.writeString(versionFile, String.valueOf(CONFIG_VERSION), StandardCharsets.UTF_8);
+            ChatPatches.LOGGER.info("[chatpatch] 检测到旧版配置（v{} -> v{}），已重建默认配置并更新官方术语包（chatlogs 与自定义术语表已保留）",
+                    diskVersion, CONFIG_VERSION);
+        } catch (Exception e) {
+            ChatPatches.LOGGER.warn("[chatpatch] 自动升级配置版本失败: {}", e.toString());
+        }
+    }
+
     /** 由 mod 初始化时调用一次。 */
     public static void init(Path configDir) {
+        ensureConfigVersion(configDir);
         dir = configDir.resolve("chatpatches");
         try {
             Files.createDirectories(dir);
