@@ -7,7 +7,7 @@
   "chatstudy.notice.langLineBad": "[ChatPatch] %s: không nhận ra %s",
   "chatstudy.notice.langLineEmpty": "[ChatPatch] %s: chưa đặt",
   "chatstudy.notice.langLineNoAuto": "[ChatPatch] %s: Không được chọn tự động nhận diện",
-  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s → %s",
+  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s (%s)",
   "chatstudy.notice.langOk": "[ChatPatch] Đã nhận ra ngôn ngữ:",
   "chatstudy.notice.notRunning": "Dịch vụ chưa chạy",
   "chatstudy.notice.supported": "; hỗ trợ:",

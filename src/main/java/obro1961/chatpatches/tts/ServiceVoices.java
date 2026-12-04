@@ -73,6 +73,9 @@ public final class ServiceVoices {
         if (lang.isBlank()) {
             return false;
         }
+        if (voice.startsWith(lang + "_") || voice.startsWith(lang + "-")) {
+            return true;
+        }
         String two = lang.length() >= 2 ? lang.substring(0, 2) : lang;
         return voice.startsWith(two + "_") || voice.startsWith(two + "-") || voice.contains(two + "_")
                 || ("zh".equals(two) && (voice.contains("cmn") || voice.contains("yue")))

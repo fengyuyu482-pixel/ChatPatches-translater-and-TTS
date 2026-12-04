@@ -178,14 +178,14 @@ public final class AudioPlayer {
 
         SourceDataLine line = (SourceDataLine) AudioSystem.getLine(info);
         line.open(format);
-        applyVolume(line);
+        boolean hwGain = applyVolume(line);
         line.start();
         current = line;
         try {
             byte[] buf = new byte[4096];
             int n;
             while (myToken == stopToken && (n = in.read(buf)) > 0) {
-                if (job.pcm()) {
+                if (job.pcm() && !hwGain) {
                     applyGain16(buf, n);
                 }
                 line.write(buf, 0, n);
@@ -212,22 +212,28 @@ public final class AudioPlayer {
         }
     }
 
-    /** 优先用声卡的音量控制。 */
-    private void applyVolume(SourceDataLine line) {
+    /** 优先用声卡的音量控制；返回是否成功由硬件控制。 */
+    private boolean applyVolume(SourceDataLine line) {
         try {
             if (line.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
                 FloatControl g = (FloatControl) line.getControl(FloatControl.Type.MASTER_GAIN);
                 float db = volume <= 0.0001f ? g.getMinimum() : (float) (20.0 * Math.log10(volume));
                 g.setValue(Math.max(g.getMinimum(), Math.min(g.getMaximum(), db)));
+                return true;
             }
         } catch (Exception ignored) {
             // 声卡不支持就靠 applyGain16（裸 PCM 那条路）
         }
+        return false;
     }
 
-    /** 裸 PCM 时自己按音量缩放 16 位采样（小端）。 */
+    /** 裸 PCM 时在硬件音量不可用时按音量缩放 16 位采样（小端）。 */
     private void applyGain16(byte[] buf, int len) {
-        if (volume == 1.0f || volume <= 0f) {
+        if (volume == 1.0f) {
+            return;
+        }
+        if (volume <= 0.0001f) {
+            java.util.Arrays.fill(buf, 0, len, (byte) 0);
             return;
         }
         for (int i = 0; i + 1 < len; i += 2) {

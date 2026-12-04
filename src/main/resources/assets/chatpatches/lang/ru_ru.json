@@ -170,7 +170,7 @@
   "chatstudy.service.sovits": "GPT-SoVITS",
   "chatstudy.service.kokoro": "Kokoro",
   "chatstudy.service.piper": "Piper",
-  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s → %s",
+  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s (%s)",
   "chatstudy.notice.langLineAuto": "[ChatPatch] %s: Auto Detect",
   "chatstudy.notice.langLineNoAuto": "[ChatPatch] %s: Auto Detect is not allowed",
   "chatstudy.notice.langLineBad": "[ChatPatch] %s: not recognised %s",

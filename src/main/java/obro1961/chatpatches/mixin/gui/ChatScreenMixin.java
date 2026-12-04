@@ -308,6 +308,12 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 
 		graphics.pose().popMatrix(); // stop shifting before the context menu renders so the chat field doesn't cut it off
 
+	}
+
+	@Inject(method = "render", at = @At("TAIL"))
+	private void renderStudyOverlays(GuiGraphics graphics, int mX, int mY, float delta, CallbackInfo ci) {
+		obro1961.chatpatches.chatstudy.OutgoingPreview.syncInput(input.getValue());
+		obro1961.chatpatches.chatstudy.OutgoingPreview.renderBar(graphics, font, width, height, showSearchBar && config.search);
 		contextMenu.render(graphics, mX, mY, delta);
 	}
 
@@ -345,6 +351,7 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 		}
 
 		contextMenu.close(this::removeWidget);
+		obro1961.chatpatches.chatstudy.OutgoingPreview.reset();
 
 		// if the search settings have changed, save them to disk
 		var cfg = BooleanList.of(config.caseSensitive, config.regex);
@@ -480,7 +487,8 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 		boolean clicked = mouseClicked.call(/*$ mouse_args {*/ mouse, bl/*$}*/);
 
 		if(/*? if >=1.21.9 {*/ mouse.button() /*?} else {*//*button*//*?}*/ != GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-			contextMenu.close(this::removeWidget); // closes the menu if it wasn't just created, we don't care if anything was actually clicked
+			contextMenu.close(this::removeWidget);
+		obro1961.chatpatches.chatstudy.OutgoingPreview.reset(); // closes the menu if it wasn't just created, we don't care if anything was actually clicked
 		}
 
 		return clicked;
@@ -534,12 +542,14 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 			}
 		} else if(contextMenu.mouseClicked(/*$ mouse_args {*/ mouse, bl/*$}*/)) {
 			contextMenu.close(this::removeWidget);
+		obro1961.chatpatches.chatstudy.OutgoingPreview.reset();
 			cir.setReturnValue(true);
 		} else if(button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
 			ContextMenu newMenu = new ContextMenu((ChatScreen)(Object)this, mX, mY);
 			// if the mouse right-clicked elsewhere and that location can load a context menu, use it
 			if(newMenu.isFunctional()) {
-				contextMenu.close(this::removeWidget); // close the old
+				contextMenu.close(this::removeWidget);
+		obro1961.chatpatches.chatstudy.OutgoingPreview.reset(); // close the old
 
 				newMenu.init(this::addWidget); // load the new menu
 				setFocused(newMenu); // shift focus from the chat field
@@ -567,7 +577,23 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 		// keyPressed must be called first, otherwise tabbing will not work
 		if(contextMenu.keyPressed(/*$ key_args {*/ key/*$}*/) && /*? if >=1.21.9 {*/ key.isSelection() /*?} else {*//*CommonInputs.selected(keyCode)*//*?}*/) {
 			contextMenu.close(this::removeWidget);
+		obro1961.chatpatches.chatstudy.OutgoingPreview.reset();
 			blockSpaceConsumption = true; // see #charTyped
+			cir.setReturnValue(true);
+			return;
+		}
+		if(/*? if >=1.21.9 {*/ key.isEscape() /*?} else {*//*keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE*//*?}*/
+				&& obro1961.chatpatches.chatstudy.OutgoingPreview.onEscapePressed()) {
+			cir.setReturnValue(true);
+			return;
+		}
+		int enterCode = /*? if >=1.21.9 {*/ key.key() /*?} else {*//*keyCode*//*?}*/;
+		if((enterCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || enterCode == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER)
+				&& !searchField.isFocused()
+				&& obro1961.chatpatches.chatstudy.OutgoingPreview.onEnterPressed(input.getValue(), () -> {
+					input.setValue("");
+					minecraft.setScreen(null);
+				})) {
 			cir.setReturnValue(true);
 		}
 	}

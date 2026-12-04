@@ -16,27 +16,28 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /** OpenAI 兼容的 POST 型接口：官方 / 中转 / Ollama / LM Studio / llama.cpp 通吃。 */
 public class OpenAiCompatibleProvider implements TranslateProvider {
 
     private static final Gson GSON = new Gson();
+    private static final HttpClient SHARED_HTTP = SmartHttp.defaultClient();
+
+    public static HttpClient sharedHttp() {
+        return SHARED_HTTP;
+    }
 
     private final String id;
     /** 包内可见：TranslationManager.rank() 要读 title/name 判降级权重 ✓ */
     final ApiProvider cfg;
-    private final HttpClient http;
 
     public OpenAiCompatibleProvider(String id, ApiProvider cfg) {
         this.id = id;
         this.cfg = cfg;
-        this.http = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(ConfigStore.translate().timeoutMs))
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
     }
 
     @Override
@@ -112,6 +113,23 @@ public class OpenAiCompatibleProvider implements TranslateProvider {
         }
         if (isFreeEndpoint(cfg.baseUrl)) {
             return null;   // 免鉴权端点，空 key 正常
+        }
+        // ★★ 本地端点同样不需要 key —— 上面那张表（第 74-76 行）早就写了
+        //   「本地端点（127.0.0.1 / localhost）→ ✓ 可用」，isLocalEndpoint() 也定义好了，
+        //   但这一段【从来没有调用过它】✗。
+        //
+        //   后果（2026-11-23 实测踩到）：混元 Hy-MT2 起在 127.0.0.1:8090、apiKey 留空，
+        //   这里返回「需要 API key 但没填（127.0.0.1）」→ 该源被判成"配置不完整"，
+        //   【一次请求都不发】→ 用户看到的是"服务明明开着，翻译毫无反应"。
+        //
+        //   更坑的是：看门狗探测走另一条路（不经过 readiness），它报"已连接"，
+        //   于是同一时刻日志里既有 `Connected: Hunyuan Hy-MT2`，又有
+        //   `跳过 5：需要 API key 但没填（127.0.0.1）` —— 两处判据不一致，极难定位。
+        //
+        //   历史旁证：配置里 slot3「本地」当初是靠填一个假 key "ollama" 才能用的，
+        //   那其实就是在绕这个 bug。补上之后本地源不必再填假 key。
+        if (isLocalEndpoint(cfg.baseUrl)) {
+            return null;
         }
         return "需要 API key 但没填（" + shortHost(cfg.baseUrl) + "）";
     }
@@ -191,9 +209,10 @@ public class OpenAiCompatibleProvider implements TranslateProvider {
     public static String systemPrompt(String sourceLanguage, String targetLanguage,
                                       List<String> glossaryHints, String styleNote) {
         String src = (sourceLanguage == null || sourceLanguage.isBlank()
-                || "auto".equalsIgnoreCase(sourceLanguage))
+                || "auto".equalsIgnoreCase(sourceLanguage)
+                || "自动检测".equals(sourceLanguage.trim()))
                 ? "The text may be in any language; detect it yourself."
-                : "The source language is " + sourceLanguage + ".";
+                : "The source language is " + ScriptDetector.promptLanguageName(sourceLanguage) + ".";
         StringBuilder sb = new StringBuilder();
         sb.append("You are a translation engine for in-game chat. ").append(src)
                 // ★ 目标语言必须用【英语名】发给模型 ✗ 中文名会被当成"翻成中文"
@@ -308,7 +327,7 @@ public class OpenAiCompatibleProvider implements TranslateProvider {
         HttpRequest request = b
                 .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body), StandardCharsets.UTF_8))
                 .build();
-        return sendBounded(http, request, to);
+        return sendBounded(SHARED_HTTP, request, to);
     }
 
     /**
@@ -323,24 +342,22 @@ public class OpenAiCompatibleProvider implements TranslateProvider {
      * 而 {@code HttpRequest.timeout} 是<b>单次尝试</b>的超时，管不住整段。
      * 于是"总预算 8 秒"照样能变成 16 秒，用户看到的就是"翻译卡住了"。
      *
-     * <p>所以改成 async + {@code orTimeout}：等待时长由调用方的预算决定，
-     * 超了立刻抛出去走降级链。底层那次连接交给 JDK 自己收尾，我们不等它。
+     * <p>所以改成 async + {@code cf.get(to, ...)}：等待时长由调用方的预算决定，
+     * 超时或被上层对冲 {@code cancel(true)} 中断时，同步取消底层 {@code CompletableFuture}。
      *
      * <p>public 是为了能单独测（{@code build-check/TimeoutTest.java}）——
      * 它用"只接受连接、永不回应"的本地黑洞服务器，确定性验证"不会干等"。
      */
     public static HttpResponse<String> sendBounded(HttpClient client, HttpRequest request, long to) throws Exception {
-        try {
-            return client.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                    .orTimeout(to, TimeUnit.MILLISECONDS)
-                    .join();
-        } catch(CompletionException | CancellationException e) {
-            Throwable cause = e.getCause() == null ? e : e.getCause();
-            if(cause instanceof Exception ex) {
-                throw ex;
-            }
-            throw e;
+        return sendBounded(client, request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8), to);
+    }
+
+    public static <T> HttpResponse<T> sendBounded(HttpClient client, HttpRequest request,
+                                                  HttpResponse.BodyHandler<T> handler, long to) throws Exception {
+        if (client == SHARED_HTTP || client == null) {
+            return SmartHttp.sendSmart(request, handler, to);
         }
+        return SmartHttp.sendOnce(client, request, handler, to);
     }
 
     /**
@@ -401,7 +418,7 @@ public class OpenAiCompatibleProvider implements TranslateProvider {
                 mb.header(authHeaderName(), authHeaderValue());
             }
             HttpRequest req = mb.GET().build();
-            HttpResponse<String> r = sendBounded(http, req, ConfigStore.translate().timeoutMs);
+            HttpResponse<String> r = sendBounded(SHARED_HTTP, req, ConfigStore.translate().timeoutMs);
             long ms = System.currentTimeMillis() - t0;
             if (r.statusCode() / 100 == 2) {
                 return ProbeResult.ok(ms, "model=" + cfg.model + " @ " + cfg.baseUrl);
@@ -457,9 +474,13 @@ public class OpenAiCompatibleProvider implements TranslateProvider {
         String out = null;
         if (msg != null) {
             out = textOf(msg.get("content"));
-            // 思考型模型有些中转只回 reasoning_content —— 有总比"没译文"强
+            // 思考型模型有些中转只回 reasoning_content —— 仅在简短单行时兜底，避免把大段思考过程贴进聊天栏
             if (out == null || out.isBlank()) {
-                out = textOf(msg.get("reasoning_content"));
+                String reasoning = textOf(msg.get("reasoning_content"));
+                if (reasoning != null && !reasoning.isBlank()
+                        && reasoning.length() <= 120 && !reasoning.contains("\n")) {
+                    out = reasoning;
+                }
             }
         }
         if (out == null || out.isBlank()) {

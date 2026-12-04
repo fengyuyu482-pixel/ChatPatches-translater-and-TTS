@@ -257,12 +257,21 @@ public final class ChatStudyPipeline<M> {
             return null;
         }
 
+        String body = stripTimestamp(text);        // 去掉时间戳的纯文本
+        String plain = plain(body);
+        boolean alreadyTranslated = plain.indexOf(TRANSLATION_MARK) >= 0;
+        Parsed parsed = (!plain.isBlank() && !alreadyTranslated)
+                ? (isChat(type) ? parse(name, in.content(), plain) : new Parsed(name == null ? "" : name, plain, plain))
+                : null;
+        String sourceLang = resolveIncomingLang(parsed != null ? parsed.content() : plain, translateCfg);
+
         LogEntry entry = new LogEntry();
         entry.type = type;
         entry.source = in.source();
         entry.time = in.time();
         entry.name = name;
         entry.text = text;
+        entry.lang = sourceLang;
         // ★ 结构一起存：灌回历史时靠它还原颜色/悬浮/点击。只有 text 的话，灌回来是"素的"。
         entry.comp = in.compJson();
         // ★ M2b：把玩家 UUID 一起落盘（取不到就留 null，不写假值）。
@@ -276,52 +285,22 @@ public final class ChatStudyPipeline<M> {
         // ★ R16：把 handle → seq 记下来，右键「翻译这条」时才有 refSeq 可挂
         registerHandle(handle, refLine);
 
-        String body = stripTimestamp(text);        // 去掉时间戳的纯文本
-        String plain = plain(body);
-        if (plain.isBlank()) {
+        if (plain.isBlank() || alreadyTranslated || parsed == null) {
             return entry;
         }
 
-        // ★ 已经挂过译文的行不再处理（译文是同一消息的第二行：原文\n↳ 译文）。
-        if (plain.indexOf(TRANSLATION_MARK) >= 0) {
-            return entry;
-        }
-
-        // ★ 入口解析一次 —— 之后读/翻/日志/isSelf 全部引用这一份，谁都不再自己补一手。
-        //   以前 speaker 在朗读那算一次、翻译那又算一次，两次算法还不一样（一个有兜底一个没有），
-        //   结果名字跟着进了翻译器。消息的形状只该被解析一次。
-        //
-        //   ★ 底层重设计：{@code in.content()} 是源头给的结构化正文。有它就绝不去切字符串 ——
-        //   资源包、客户端语言、config.name 怎么变都影响不到它。
-        Parsed parsed = parse(name, in.content(), plain);
-
-        // ① 朗读 —— 【一次算完】：读不读、读什么、什么嗓音
-        //    传 parsed.speaker() 而不是原始的 name：服务器消息常常拿不到发送者资料，
-        //    说话人是靠兜底从正文抠出来的。用解析后的那份，"不读自己的话"才对那类消息也生效。
-        Speech plan = planSpeech(type, parsed.speaker(), plain);
+        // ① 朗读 —— 【一次算完】：优先共用入口打好的 sourceLang 标签
+        Speech plan = planSpeech(type, parsed.speaker(), plain, sourceLang);
         if (plan != null && speech.allow(plan.text())) {
             sink.speak(parsed.speaker(), plan.text(), plan.voiceLang());
         }
 
         // ② 翻译 —— 只翻玩家聊天，别的（死亡播报/进服/系统提示）不碰
-        //
-        //   ★ 自己说的话默认不做入站翻译（{@code translateOwnMessages=false}）。
-        //
-        //   为什么：你说中文 → 出站翻成英文发出去 → 服务器把**英文**原样回显给你。
-        //   那条回显如果走入站翻译，就会被**翻回中文** —— 白跑一趟：屏上又变回中文，
-        //   而你原本打的中文从没出现过（用户原话：「相当于我原文消失了」）。
-        //
-        //   自己打的字不需要别人替你翻；原文 + ↳ 英文 由出站那条路径在本地显示
-        //   （见 ChatStudyBridge.sendTranslated）。别人说的话照翻，不受影响。
-        //   ★ 现在这个行为可配置（用户要求「加个按钮到配置」）：
-        //     1-translate.json 的 translateOwnMessages = true 就照翻自己的话。
-        //
-        //   ★ R16（点击后翻译）：开了 translateOnClick 就【不自动翻】——
-        //   右键菜单「翻译这条」才翻，省 token、刷屏时不打一串 API。
         boolean self = sink.isSelf(parsed.speaker());
         boolean skipSelf = self && (translateCfg == null || !translateCfg.translateOwnMessages);
-        if (!autoTranslateDisabled()
-                && shouldTranslate(type, plain) && !skipSelf) {
+        Skip whySkip = skipReasonFor(type, plain, translateCfg, sourceLang);
+        logSkip(whySkip, plain);
+        if (!autoTranslateDisabled() && whySkip == null && !skipSelf) {
             final String content = parsed.content();
             if (content.isBlank()) {
                 return entry;
@@ -371,7 +350,19 @@ public final class ChatStudyPipeline<M> {
         }
         int i = body.indexOf(name);
         if (i < 0) {
-            return new String[]{"", body.trim()};
+            String displayName = resolveSpeaker(null, body);
+            if (displayName == null || displayName.isBlank()) {
+                displayName = speakerAllowSpaces(body);
+            }
+            if (displayName != null && !displayName.isBlank()) {
+                i = body.indexOf(displayName);
+                if (i >= 0) {
+                    name = displayName;
+                }
+            }
+            if (i < 0) {
+                return new String[]{"", body.trim()};
+            }
         }
         int c = i + name.length();
         // 名字后面通常紧跟冒号（可能带空格）
@@ -656,6 +647,47 @@ public final class ChatStudyPipeline<M> {
         return false;
     }
 
+    private static final java.util.regex.Pattern ANGLE_SPEAKER = java.util.regex.Pattern
+            .compile("^<([^<>\\s]{1,40})>\\s*");
+    private static final java.util.regex.Pattern DISCORD_PREFIX_SPEAKER = java.util.regex.Pattern
+            .compile("^\\[(?:Discord|DC|Bot)\\]\\s*(?:<([^<>\\n]{1,32})>|([^:\\n]{1,32})[:：])\\s*\\S", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern ARROW_SPEAKER = java.util.regex.Pattern
+            .compile("^([^»\\n]{1,32})\\s*»\\s*\\S");
+
+    /**
+     * 把数学花体字 / 全角字母 / 小型大写字母归一化成普通 ASCII（仅用于发送人与系统模板判定，不改显示原文）。
+     */
+    public static String normalizeFancyText(String s) {
+        if (s == null || s.isEmpty()) {
+            return "";
+        }
+        String norm = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC);
+        StringBuilder sb = null;
+        for (int i = 0; i < norm.length(); i++) {
+            char c = norm.charAt(i);
+            char mapped = switch (c) {
+                case 'ᴀ' -> 'a'; case 'ʙ' -> 'b'; case 'ᴄ' -> 'c'; case 'ᴅ' -> 'd';
+                case 'ᴇ' -> 'e'; case 'ꜰ' -> 'f'; case 'ɢ' -> 'g'; case 'ʜ' -> 'h';
+                case 'ɪ' -> 'i'; case 'ᴊ' -> 'j'; case 'ᴋ' -> 'k'; case 'ʟ' -> 'l';
+                case 'ᴍ' -> 'm'; case 'ɴ' -> 'n'; case 'ᴏ' -> 'o'; case 'ᴘ' -> 'p';
+                case 'ǫ' -> 'q'; case 'ʀ' -> 'r'; case 'ꜱ' -> 's'; case 'ᴛ' -> 't';
+                case 'ᴜ' -> 'u'; case 'ᴠ' -> 'v'; case 'ᴡ' -> 'w'; case 'x' -> 'x';
+                case 'ʏ' -> 'y'; case 'ᴢ' -> 'z';
+                default -> c;
+            };
+            if (mapped != c) {
+                if (sb == null) {
+                    sb = new StringBuilder(norm.length());
+                    sb.append(norm, 0, i);
+                }
+                sb.append(mapped);
+            } else if (sb != null) {
+                sb.append(c);
+            }
+        }
+        return sb == null ? norm : sb.toString();
+    }
+
     public static String resolveSpeaker(String name, String plain) {
         if (name != null && !name.isBlank()) {
             return name.trim();
@@ -665,10 +697,24 @@ public final class ChatStudyPipeline<M> {
         //   挂成兜底的话，系统播报也会被抠出一个假名字：
         //   Welcome to the server: have fun → 抠出「Welcome to the server」✗
         //   （这条是单元测试拦下来的，不是我先想到的）
-        String body = stripSpeakerNoise(plain);
+        String body = normalizeFancyText(stripSpeakerNoise(plain));
+        // ★ 兼容 Discord 桥接消息：[Discord] Name: ... / [DC] <Name> ... / Name » ...
+        java.util.regex.Matcher dc = DISCORD_PREFIX_SPEAKER.matcher(body);
+        if (dc.find()) {
+            String g = dc.group(1) != null ? dc.group(1) : dc.group(2);
+            if (g != null && !g.isBlank()) {
+                return g.trim();
+            }
+        }
+        java.util.regex.Matcher arrow = ARROW_SPEAKER.matcher(body);
+        if (arrow.find()) {
+            String g = arrow.group(1).trim();
+            if (!g.isEmpty()) {
+                return g;
+            }
+        }
         // ★ 有的服务端渲染成「<名字> 内容」——老规则只认「名字: 内容」，这里补一条。
-        java.util.regex.Matcher angle = java.util.regex.Pattern
-                .compile("^<([^<>\\s]{1,40})>\\s*").matcher(body);
+        java.util.regex.Matcher angle = ANGLE_SPEAKER.matcher(body);
         if (angle.find()) {
             return angle.group(1);
         }
@@ -801,6 +847,32 @@ public final class ChatStudyPipeline<M> {
      * <p>匹配用词边界 + 不区分大小写：{@code wb} 会换，{@code wbwb} 里的不会
      * （它两边都是字母，不构成独立单词）。
      */
+    private static final java.util.Set<String> SKIP_ALL_CAPS = java.util.Set.of("uk");
+
+    private static final java.util.Map<String, String> NATURAL_CONTRACTIONS = java.util.Map.ofEntries(
+            java.util.Map.entry("didnt", "didn't"),
+            java.util.Map.entry("doesnt", "doesn't"),
+            java.util.Map.entry("dont", "don't"),
+            java.util.Map.entry("cant", "can't"),
+            java.util.Map.entry("wont", "won't"),
+            java.util.Map.entry("isnt", "isn't"),
+            java.util.Map.entry("arent", "aren't"),
+            java.util.Map.entry("wasnt", "wasn't"),
+            java.util.Map.entry("werent", "weren't"),
+            java.util.Map.entry("havent", "haven't"),
+            java.util.Map.entry("hasnt", "hasn't"),
+            java.util.Map.entry("couldnt", "couldn't"),
+            java.util.Map.entry("wouldnt", "wouldn't"),
+            java.util.Map.entry("shouldnt", "shouldn't"),
+            java.util.Map.entry("im", "I'm"),
+            java.util.Map.entry("ive", "I've"),
+            java.util.Map.entry("gonna", "gonna"),
+            java.util.Map.entry("wanna", "wanna"),
+            java.util.Map.entry("gotta", "gotta"),
+            java.util.Map.entry("kinda", "kinda"),
+            java.util.Map.entry("sorta", "sorta")
+    );
+
     public static String applyReplacements(String text, java.util.Map<String, String> replacements) {
         // ★ 注意：这里【不能】因为 replacements 为空就早退 ——
         //   底表是术语表的展开表，它跟用户配不配 replacements 无关。
@@ -815,13 +887,19 @@ public final class ChatStudyPipeline<M> {
         java.util.Map<String, String> table = new java.util.LinkedHashMap<>();
         for (java.util.Map.Entry<String, String> e
                 : obro1961.chatpatches.translate.Glossary.expandTerms().entrySet()) {
+            String k = e.getKey();
             String v = e.getValue();
-            if (v == null || v.isBlank()) {
+            if (k == null || v == null || v.isBlank()) {
+                continue;
+            }
+            String natural = NATURAL_CONTRACTIONS.get(k.toLowerCase(java.util.Locale.ROOT));
+            if (natural != null) {
+                table.put(k, natural);
                 continue;
             }
             // 多说法只取第一个 —— 念出来不能是 "good game / congrats"
             int slash = v.indexOf('/');
-            table.put(e.getKey(), (slash < 0 ? v : v.substring(0, slash)).trim());
+            table.put(k, (slash < 0 ? v : v.substring(0, slash)).trim());
         }
         if (replacements != null) {
             table.putAll(replacements);
@@ -837,8 +915,21 @@ public final class ChatStudyPipeline<M> {
                 continue;
             }
             try {
-                out = out.replaceAll("(?i)" + wordPattern(k),
-                        java.util.regex.Matcher.quoteReplacement(v));
+                boolean skipAllCaps = SKIP_ALL_CAPS.contains(k.toLowerCase(java.util.Locale.ROOT));
+                if (!skipAllCaps) {
+                    out = out.replaceAll("(?i)" + wordPattern(k),
+                            java.util.regex.Matcher.quoteReplacement(v));
+                } else {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)" + wordPattern(k)).matcher(out);
+                    StringBuilder sb = new StringBuilder();
+                    while (m.find()) {
+                        String hit = m.group();
+                        String rep = hit.equals(hit.toUpperCase(java.util.Locale.ROOT)) ? hit : v;
+                        m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(rep));
+                    }
+                    m.appendTail(sb);
+                    out = sb.toString();
+                }
             } catch (Exception ignored) {
                 // 单条规则出问题不该拖垮整句
             }
@@ -904,6 +995,7 @@ public final class ChatStudyPipeline<M> {
         EMPTY("空文本"),
         NO_LETTERS("纯数字/符号/表情"),
         NOT_CHAT("类型不对（不是玩家聊天）"),
+        SYSTEM_TEMPLATE("命中自动收敛的系统模板"),
         TARGET_LANG("已经是目标语言"),
         SELF("自己发的"),
         NOT_SOURCE_CHARS("不含出站源语言的字"),
@@ -918,6 +1010,11 @@ public final class ChatStudyPipeline<M> {
 
     /** 入站：为什么这条不翻（{@code null} = 要翻）。纯函数，便于自测。 */
     public static Skip skipReasonFor(String type, String plainText, TranslateConfig c) {
+        return skipReasonFor(type, plainText, c, null);
+    }
+
+    /** 带入口源语标签的跳过判定：定语言模式下同语言直接跳过留空；auto 模式结合字符判据避免误杀拉丁语。 */
+    public static Skip skipReasonFor(String type, String plainText, TranslateConfig c, String sourceLang) {
         if (c == null || !c.enabled) {
             return Skip.DISABLED;
         }
@@ -930,12 +1027,48 @@ public final class ChatStudyPipeline<M> {
         if (!hasLetters(plainText)) {
             return Skip.NO_LETTERS;
         }
-        if (!LogEntry.TYPE_CHAT.equals(type) && !c.translateSystemMessages && !matchesSystemKeyword(plainText, c)) {
-            return Skip.NOT_CHAT;
+        if (!LogEntry.TYPE_CHAT.equals(type)) {
+            boolean whiteListed = matchesSystemKeyword(plainText, c);
+            if (c.systemTemplateMining && !whiteListed
+                    && resolveSpeaker(null, plainText) == null
+                    && SystemTemplateMiner.observeAndMatch(plainText)) {
+                return Skip.SYSTEM_TEMPLATE;
+            }
+            if (!c.translateSystemMessages && !whiteListed) {
+                return Skip.NOT_CHAT;
+            }
+        }
+        boolean explicitSource = c.sourceLanguage != null
+                && !c.sourceLanguage.isBlank()
+                && !"auto".equalsIgnoreCase(c.sourceLanguage.trim());
+        if (explicitSource && sourceLang != null && c.targetLanguage != null) {
+            String sCode = obro1961.chatpatches.translate.DialogLanguages.codeOf(sourceLang);
+            String tCode = obro1961.chatpatches.translate.DialogLanguages.codeOf(c.targetLanguage);
+            if (sCode != null && sCode.equalsIgnoreCase(tCode)) {
+                return Skip.TARGET_LANG;
+            }
         }
         if (ScriptDetector.isTargetLanguage(plainText, c.targetLanguage)) {
             return Skip.TARGET_LANG;
         }
+        return null;
+    }
+
+    /** 在流水线入口统一打上规范源语标签（定语言直接带配置语言，auto 分流检测后合流）。 */
+    public static String resolveIncomingLang(String content, TranslateConfig c) {
+        if (c != null && c.sourceLanguage != null && !c.sourceLanguage.isBlank()
+                && !"auto".equalsIgnoreCase(c.sourceLanguage.trim())) {
+            return obro1961.chatpatches.translate.GlossaryPack.canonicalLang(c.sourceLanguage);
+        }
+        if (content == null || content.isBlank() || !hasLetters(content)) {
+            return null;
+        }
+        ScriptDetector.Profile p = ScriptDetector.profile(content);
+        if (p.kana()) return "日本語";
+        if (p.hangul()) return "한국어";
+        if (p.han()) return "简体中文";
+        if (p.cyrillic()) return "Русский";
+        if (p.latin()) return "English";
         return null;
     }
 
@@ -1199,7 +1332,15 @@ public final class ChatStudyPipeline<M> {
         // 原文语言跟随翻译配置的源语言（不再按字形猜）
         // 原文按内容判语言：英文消息用英文嗓音、中文内容用中文嗓音。
         // 译文那边不靠这里——它由 speakTranslation 直接指定目标语言。
-        return new Speech(speakable(who, body), ScriptDetector.profile(body).isCjk() ? "zh" : "en");
+        return new Speech(speakable(who, body), voiceLangOf(ScriptDetector.profile(body)));
+    }
+
+    private static String voiceLangOf(ScriptDetector.Profile p) {
+        if (p.kana()) return "ja";
+        if (p.hangul()) return "ko";
+        if (p.han()) return "zh";
+        if (p.cyrillic()) return "ru";
+        return "en";
     }
 
     /**
@@ -1243,6 +1384,10 @@ public final class ChatStudyPipeline<M> {
         speakUnit(who, translation, lang, false);
     }
     public Speech planSpeech(String type, String name, String body) {
+        return planSpeech(type, name, body, null);
+    }
+
+    public Speech planSpeech(String type, String name, String body, String sourceLang) {
         ReadAloudConfig a = speechCfg;
         if (a == null || !a.enabled) {
             return null;
@@ -1297,7 +1442,9 @@ public final class ChatStudyPipeline<M> {
         //   否则 `xin chào`（拉丁字母 ✗）会被当成英语 ✗ 又会用英文嗓音念越南语 ✗。
         //   配置项 readAloud.json 的 onlyEnglish（默认 true ✓）
         // 该读了：把文本处理成能念的样子，并把嗓音一起定下来
-        return new Speech(speakable(name, raw), p.isCjk() ? "zh" : "en");
+        String tagCode = sourceLang == null ? null : obro1961.chatpatches.translate.DialogLanguages.codeOf(sourceLang);
+        String voiceLang = (tagCode != null && !tagCode.isBlank()) ? tagCode : voiceLangOf(p);
+        return new Speech(speakable(name, raw), voiceLang);
     }
 
     /** 兼容旧签名（只看文本，不看类型）。 */
@@ -1438,6 +1585,44 @@ public final class ChatStudyPipeline<M> {
             return null;
         }
         return new String[]{ head, rest };
+    }
+
+    /**
+     * 拆分出站聊天/私聊命令：{@code /msg Bob 你好} → {@code ["msg Bob", "你好"]}；
+     * {@code /r 你好} 或频道命令 {@code /g 你好} → {@code ["r", "你好"]} / {@code ["g", "你好"]}。
+     * 不在私聊/频道白名单里的命令返回 {@code null}。
+     */
+    public static String[] splitOutgoingCommand(String command,
+                                                java.util.List<String> channelHeads,
+                                                java.util.List<String> whisperHeads) {
+        if (command == null) {
+            return null;
+        }
+        String s = command.startsWith("/") ? command.substring(1) : command;
+        int sp = s.indexOf(' ');
+        if (sp <= 0) {
+            return null;
+        }
+        String head = s.substring(0, sp).toLowerCase(java.util.Locale.ROOT);
+        String afterHead = s.substring(sp + 1).stripLeading();
+        if (afterHead.isEmpty()) {
+            return null;
+        }
+        boolean hasWildcard = (channelHeads != null && (channelHeads.contains(head + " *") || channelHeads.contains(head + "*")))
+                || (whisperHeads != null && whisperHeads.contains(head));
+        if (hasWildcard) {
+            int sp2 = afterHead.indexOf(' ');
+            if (sp2 <= 0) {
+                return null;
+            }
+            String target = afterHead.substring(0, sp2);
+            String body = afterHead.substring(sp2 + 1).trim();
+            if (body.isEmpty()) {
+                return null;
+            }
+            return new String[]{ head + " " + target, body };
+        }
+        return splitChannelCommand(command, channelHeads);
     }
 
     /**

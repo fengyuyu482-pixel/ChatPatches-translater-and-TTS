@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import obro1961.chatpatches.translate.Language;
 import org.jetbrains.annotations.Nullable;
@@ -18,17 +19,16 @@ import java.util.function.Consumer;
 /**
  * 语言选择界面 —— 原版 {@code LanguageSelectScreen} 风格的整块可滚动列表。
  *
- * <p>语言列表直接来自 Minecraft 官方 {@code LanguageManager.getLanguages()}：
- * 顺序与原版一致，内容包含官方支持的全部语言。只有入站源语言会在最上面多一个
- * 「自动检测」。
+ * <p>布局对齐原版（取消在左、完成在右，支持搜索、双击确认、打开自动定位到当前语言），
+ * 且严格按精确 locale 匹配高亮，避免同语系（如简中/繁中/文言）同时被勾选。
  */
 public class LanguagePickerScreen extends Screen {
 
-    private static final int LIST_TOP = 33;
-    private static final int FOOTER_H = 53;
+    private static final int LIST_TOP = 38;
+    private static final int FOOTER_H = 44;
     private static final int ROW_H = 18;
-    private static final int SEARCH_W = 200;
-    private static final int SEARCH_H = 15;
+    private static final int SEARCH_W = 220;
+    private static final int SEARCH_H = 16;
     private static final MinecraftLanguageCatalog.Entry AUTO =
             new MinecraftLanguageCatalog.Entry("自动检测", "自动检测", "Auto Detect");
 
@@ -44,7 +44,7 @@ public class LanguagePickerScreen extends Screen {
     private EditBox search;
 
     public LanguagePickerScreen(Screen parent, String current, boolean allowAuto, Consumer<String> onPick) {
-        super(Component.translatable("选择语言"));
+        super(Component.translatable("options.language.title"));
         this.parent = parent;
         this.initial = current == null ? "" : current;
         this.selected = this.initial;
@@ -58,10 +58,10 @@ public class LanguagePickerScreen extends Screen {
 
     @Override
     protected void init() {
-        int searchY = 17;
+        int searchY = 18;
         search = new EditBox(this.font, (this.width - SEARCH_W) / 2, searchY, SEARCH_W, SEARCH_H,
-                Component.translatable("搜索语言"));
-        search.setHint(Component.translatable("搜索语言"));
+                Component.translatable("selectWorld.search"));
+        search.setHint(Component.translatable("selectWorld.search"));
         search.setMaxLength(64);
         search.setValue(query);
         search.setResponder(this::onSearch);
@@ -71,23 +71,26 @@ public class LanguagePickerScreen extends Screen {
         list = new LanguageList(this.minecraft, this.width, listHeight, LIST_TOP, ROW_H);
         addRenderableWidget(list);
         list.updateSizeAndPosition(this.width, listHeight, 0, LIST_TOP);
-        list.filter(query);
+        list.filter(query, true);
 
-        int y2 = this.height - 30;
-        addRenderableWidget(Button.builder(Component.translatable("完成"), b -> {
-            onPick.accept(selected);
-            back();
-        }).bounds(this.width / 2 - 122, y2, 120, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("取消"), b -> {
+        int y2 = this.height - 28;
+        addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, b -> {
             onPick.accept(initial);
             back();
-        }).bounds(this.width / 2 + 2, y2, 120, 20).build());
+        }).bounds(this.width / 2 - 154, y2, 150, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> confirmAndClose())
+                .bounds(this.width / 2 + 4, y2, 150, 20).build());
+    }
+
+    private void confirmAndClose() {
+        onPick.accept(selected);
+        back();
     }
 
     private void onSearch(String value) {
         query = value == null ? "" : value;
         if (list != null) {
-            list.filter(query);
+            list.filter(query, false);
         }
     }
 
@@ -100,9 +103,10 @@ public class LanguagePickerScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         super.render(g, mouseX, mouseY, delta);
-        g.drawCenteredString(this.font, this.title, this.width / 2, 5, 0xFFFFFF);
-        Component hint = allowAuto ? Component.literal("§8可选「自动检测」") : Component.literal("§8不能选「自动检测」");
-        g.drawCenteredString(this.font, hint, this.width / 2, this.height - 50, 0xAAAAAA);
+        g.drawCenteredString(this.font, this.title, this.width / 2, 6, 0xFFFFFF);
+        if (allowAuto) {
+            g.drawCenteredString(this.font, Component.literal("§7支持「自动检测」"), this.width / 2, this.height - 40, 0xAAAAAA);
+        }
     }
 
     @Override
@@ -116,17 +120,39 @@ public class LanguagePickerScreen extends Screen {
         return parent;
     }
 
-    private static boolean matches(MinecraftLanguageCatalog.Entry entry, String raw) {
+    private static boolean exactMatch(MinecraftLanguageCatalog.Entry entry, String raw) {
         if (raw == null || raw.isBlank()) {
             return false;
         }
-        return raw.equals(entry.code())
+        return raw.equalsIgnoreCase(entry.code())
                 || raw.equals(entry.label())
-                || raw.equalsIgnoreCase(entry.nativeName())
-                || Language.same(raw, entry.code());
+                || raw.equalsIgnoreCase(entry.nativeName());
     }
 
-    /** 原版式滚动列表：整行宽、条目标题居中、右侧原版滚动条。 */
+    private boolean hasExactOption(String raw) {
+        for (MinecraftLanguageCatalog.Entry e : options) {
+            if (exactMatch(e, raw)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isEntrySelected(MinecraftLanguageCatalog.Entry entry, boolean exactOnly) {
+        if (exactMatch(entry, selected)) {
+            return true;
+        }
+        if (exactOnly || selected == null || selected.isBlank()) {
+            return false;
+        }
+        obro1961.chatpatches.translate.LanguageRegistry.Lang l = Language.find(selected);
+        if (l != null && l.mcPrimaryLocale != null && !l.mcPrimaryLocale.isBlank()) {
+            return entry.code().equalsIgnoreCase(l.mcPrimaryLocale);
+        }
+        return false;
+    }
+
+    /** 原版式滚动列表：整行宽、条目标题居中、打开自动滚动到选中项。 */
     private final class LanguageList extends ObjectSelectionList<LanguageList.Entry> {
 
         LanguageList(Minecraft minecraft, int width, int height, int y, int itemHeight) {
@@ -138,8 +164,9 @@ public class LanguagePickerScreen extends Screen {
             return super.getRowWidth() + 50;
         }
 
-        void filter(String rawQuery) {
+        void filter(String rawQuery, boolean scrollToSelected) {
             String q = rawQuery == null ? "" : rawQuery.trim().toLowerCase(Locale.ROOT);
+            boolean exactOnly = hasExactOption(selected);
             clearEntries();
             setScrollAmount(0.0D);
             Entry selectedEntry = null;
@@ -152,12 +179,15 @@ public class LanguagePickerScreen extends Screen {
                 }
                 Entry entry = new Entry(option);
                 addEntry(entry);
-                if (selectedEntry == null && matches(option, selected)) {
+                if (selectedEntry == null && isEntrySelected(option, exactOnly)) {
                     selectedEntry = entry;
                 }
             }
             if (selectedEntry != null) {
                 setSelected(selectedEntry);
+                if (scrollToSelected) {
+                    centerScrollOn(selectedEntry);
+                }
             }
         }
 
@@ -171,7 +201,9 @@ public class LanguagePickerScreen extends Screen {
 
             @Override
             public void renderContent(GuiGraphics g, int mouseX, int mouseY, boolean hovered, float delta) {
-                String label = (matches(option, selected) ? "✔ " : "") + option.label();
+                boolean exactOnly = hasExactOption(selected);
+                boolean checked = isEntrySelected(option, exactOnly);
+                String label = checked ? ("§a✔ §f" + option.label()) : option.label();
                 g.drawCenteredString(LanguagePickerScreen.this.font,
                         Component.literal(label),
                         LanguagePickerScreen.this.width / 2,
@@ -189,6 +221,9 @@ public class LanguagePickerScreen extends Screen {
                 if (event.button() == 0) {
                     selected = option.code();
                     setSelected(this);
+                    if (doubleClick) {
+                        confirmAndClose();
+                    }
                     return true;
                 }
                 return super.mouseClicked(event, doubleClick);

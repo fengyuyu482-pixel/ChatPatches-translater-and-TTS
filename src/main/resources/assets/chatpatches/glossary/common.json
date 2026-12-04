@@ -1,0 +1,722 @@
+{
+  "entries": [
+    {
+      "aliases": ["wb", "wbwb"],
+      "meaning": "welcome back",
+      "names": {
+        "简体中文": "欢迎回来", "English": "welcome back", "Español": "bienvenido de nuevo",
+        "Русский": "с возвращением", "العربية": "مرحباً بعودتك", "हिंदी": "वापसी पर स्वागत है",
+        "Português": "bem-vindo de volta", "Bahasa Indonesia": "selamat datang kembali", "日本語": "おかえり",
+        "Français": "bon retour", "Deutsch": "willkommen zurück", "한국어": "어서 오세요",
+        "Tiếng Việt": "Chào mừng trở lại", "Italiano": "bentornato", "தமிழ்": "மீண்டும் வருக",
+        "Türkçe": "tekrar hoş geldin", "Polski": "witaj z powrotem"
+      }
+    },
+    {
+      "aliases": ["wc"],
+      "meaning": "welcome",
+      "names": {
+        "简体中文": "欢迎", "English": "welcome", "Español": "bienvenido",
+        "Русский": "добро пожаловать", "العربية": "أهلاً بك", "हिंदी": "स्वागत है",
+        "Português": "bem-vindo", "Bahasa Indonesia": "selamat datang", "日本語": "ようこそ",
+        "Français": "bienvenue", "Deutsch": "willkommen", "한국어": "환영합니다",
+        "Tiếng Việt": "chào mừng", "Italiano": "benvenuto", "தமிழ்": "நல்வரவு",
+        "Türkçe": "hoş geldin", "Polski": "witamy"
+      }
+    },
+    {
+      "aliases": ["ty", "thx"],
+      "meaning": "thank you",
+      "names": {
+        "简体中文": "谢谢", "English": "thank you", "Español": "gracias",
+        "Русский": "спасибо", "العربية": "شكراً", "हिंदी": "धन्यवाद",
+        "Português": "obrigado", "Bahasa Indonesia": "terima kasih", "日本語": "ありがとう",
+        "Français": "merci", "Deutsch": "danke", "한국어": "고마워요",
+        "Tiếng Việt": "cảm ơn", "Italiano": "grazie", "தமிழ்": "நன்றி",
+        "Türkçe": "teşekkürler", "Polski": "dzięki"
+      }
+    },
+    {
+      "aliases": ["tysm", "tyty"],
+      "meaning": "thank you so much",
+      "names": {
+        "简体中文": "非常感谢/谢谢", "English": "thank you so much", "Español": "muchas gracias",
+        "Русский": "большое спасибо", "العربية": "شكراً جزيلاً", "हिंदी": "बहुत-बहुत धन्यवाद",
+        "Português": "muito obrigado", "Bahasa Indonesia": "terima kasih banyak", "日本語": "本当にありがとう",
+        "Français": "merci beaucoup", "Deutsch": "vielen Dank", "한국어": "정말 고마워요",
+        "Tiếng Việt": "cảm ơn rất nhiều", "Italiano": "grazie mille", "தமிழ்": "மிக்க நன்றி",
+        "Türkçe": "çok teşekkürler", "Polski": "dziękuję bardzo"
+      }
+    },
+    {
+      "aliases": ["yw"],
+      "meaning": "you're welcome",
+      "names": {
+        "简体中文": "不客气", "English": "you're welcome", "Español": "de nada",
+        "Русский": "пожалуйста", "العربية": "عفواً", "हिंदी": "आपका स्वागत है",
+        "Português": "de nada", "Bahasa Indonesia": "sama-sama", "日本語": "どういたしまして",
+        "Français": "de rien", "Deutsch": "bitte schön", "한국어": "천만에요",
+        "Tiếng Việt": "không có gì", "Italiano": "prego", "தமிழ்": "பரவாயில்லை",
+        "Türkçe": "rica ederim", "Polski": "nie ma za co"
+      }
+    },
+    {
+      "aliases": ["np"],
+      "meaning": "no problem",
+      "names": {
+        "简体中文": "没问题", "English": "no problem", "Español": "sin problema",
+        "Русский": "без проблем", "العربية": "لا مشكلة", "हिंदी": "कोई बात नहीं",
+        "Português": "sem problema", "Bahasa Indonesia": "tidak masalah", "日本語": "問題ないよ",
+        "Français": "pas de problème", "Deutsch": "kein Problem", "한국어": "괜찮아요",
+        "Tiếng Việt": "không sao đâu", "Italiano": "nessun problema", "தமிழ்": "பிரச்சனை இல்லை",
+        "Türkçe": "sorun değil", "Polski": "nie ma problemu"
+      }
+    },
+    {
+      "aliases": ["sry"],
+      "meaning": "sorry",
+      "names": {
+        "简体中文": "抱歉", "English": "sorry", "Español": "lo siento",
+        "Русский": "извини", "العربية": "آسف", "हिंदी": "माफ़ करना",
+        "Português": "desculpa", "Bahasa Indonesia": "maaf", "日本語": "ごめん",
+        "Français": "désolé", "Deutsch": "tut mir leid", "한국어": "미안해요",
+        "Tiếng Việt": "xin lỗi", "Italiano": "scusa", "தமிழ்": "மன்னிக்கவும்",
+        "Türkçe": "özür dilerim", "Polski": "przepraszam"
+      }
+    },
+    {
+      "aliases": ["mb"],
+      "meaning": "my bad",
+      "names": {
+        "简体中文": "我的错", "English": "my bad", "Español": "culpa mía",
+        "Русский": "моя ошибка", "العربية": "خطئي", "हिंदी": "मेरी गलती",
+        "Português": "foi mal", "Bahasa Indonesia": "salahku", "日本語": "私のミス",
+        "Français": "ma faute", "Deutsch": "mein Fehler", "한국어": "내 실수예요",
+        "Tiếng Việt": "lỗi của tôi", "Italiano": "colpa mia", "தமிழ்": "என் தவறு",
+        "Türkçe": "benim hatam", "Polski": "mój błąd"
+      }
+    },
+    {
+      "aliases": ["alr", "k"],
+      "meaning": "alright / okay",
+      "names": {
+        "简体中文": "好的", "English": "alright", "Español": "vale",
+        "Русский": "хорошо", "العربية": "حسناً", "हिंदी": "ठीक है",
+        "Português": "certo", "Bahasa Indonesia": "baiklah", "日本語": "了解",
+        "Français": "d'accord", "Deutsch": "alles klar", "한국어": "알겠어요",
+        "Tiếng Việt": "được rồi", "Italiano": "va bene", "தமிழ்": "சரி",
+        "Türkçe": "tamam", "Polski": "w porządku"
+      }
+    },
+    {
+      "aliases": ["yea", "ye", "yep"],
+      "meaning": "yes",
+      "names": {
+        "简体中文": "是的/对", "English": "yes", "Español": "sí",
+        "Русский": "да", "العربية": "نعم", "हिंदी": "हाँ",
+        "Português": "sim", "Bahasa Indonesia": "ya", "日本語": "うん",
+        "Français": "oui", "Deutsch": "ja", "한국어": "응",
+        "Tiếng Việt": "vâng", "Italiano": "sì", "தமிழ்": "ஆம்",
+        "Türkçe": "evet", "Polski": "tak"
+      }
+    },
+    {
+      "aliases": ["nah", "nope"],
+      "meaning": "no",
+      "names": {
+        "简体中文": "不用了/不是", "English": "no", "Español": "no",
+        "Русский": "нет", "العربية": "لا", "हिंदी": "नहीं",
+        "Português": "não", "Bahasa Indonesia": "tidak", "日本語": "ううん",
+        "Français": "non", "Deutsch": "nein", "한국어": "아니요",
+        "Tiếng Việt": "không", "Italiano": "no", "தமிழ்": "இல்லை",
+        "Türkçe": "hayır", "Polski": "nie"
+      }
+    },
+    {
+      "aliases": ["gg"],
+      "meaning": "good game / congrats",
+      "names": {
+        "简体中文": "打得好/恭喜/祝贺", "English": "good game", "Español": "buena partida",
+        "Русский": "хорошая игра", "العربية": "لعب جيد", "हिंदी": "अच्छा खेल",
+        "Português": "bom jogo", "Bahasa Indonesia": "permainan bagus", "日本語": "お疲れ様/ナイス",
+        "Français": "bien joué", "Deutsch": "gutes Spiel", "한국어": "수고했어요",
+        "Tiếng Việt": "chúc mừng", "Italiano": "bella partita", "தமிழ்": "நல்ல ஆட்டம்",
+        "Türkçe": "iyi oyundu", "Polski": "dobra gra"
+      }
+    },
+    {
+      "aliases": ["gj"],
+      "meaning": "good job",
+      "names": {
+        "简体中文": "干得好", "English": "good job", "Español": "buen trabajo",
+        "Русский": "молодец", "العربية": "عمل رائع", "हिंदी": "शाबाश",
+        "Português": "bom trabalho", "Bahasa Indonesia": "kerja bagus", "日本語": "グッジョブ",
+        "Français": "bon travail", "Deutsch": "gute Arbeit", "한국어": "잘했어요",
+        "Tiếng Việt": "làm tốt lắm", "Italiano": "ben fatto", "தமிழ்": "நன்று",
+        "Türkçe": "aferin", "Polski": "dobra robota"
+      }
+    },
+    {
+      "aliases": ["nc"],
+      "meaning": "nice",
+      "names": {
+        "简体中文": "不错", "English": "nice", "Español": "genial",
+        "Русский": "класс", "العربية": "جميل", "हिंदी": "बढ़िया",
+        "Português": "legal", "Bahasa Indonesia": "mantap", "日本語": "ナイス",
+        "Français": "sympa", "Deutsch": "nett", "한국어": "좋아요",
+        "Tiếng Việt": "hay đấy", "Italiano": "bello", "தமிழ்": "அருமை",
+        "Türkçe": "güzel", "Polski": "nieźle"
+      }
+    },
+    {
+      "aliases": ["congrats", "congratz", "congrat", "grats", "gratz", "gz"],
+      "meaning": "congratulations",
+      "names": {
+        "简体中文": "恭喜/祝贺/道喜", "English": "congratulations", "Español": "felicidades",
+        "Русский": "поздравляю", "العربية": "مبروك", "हिंदी": "बधाई हो",
+        "Português": "parabéns", "Bahasa Indonesia": "selamat", "日本語": "おめでとう",
+        "Français": "félicitations", "Deutsch": "Glückwunsch", "한국어": "축하해요",
+        "Tiếng Việt": "chúc mừng", "Italiano": "congratulazioni", "தமிழ்": "வாழ்த்துக்கள்",
+        "Türkçe": "tebrikler", "Polski": "gratulacje"
+      }
+    },
+    {
+      "aliases": ["ez"],
+      "meaning": "easy",
+      "names": {
+        "简体中文": "轻松拿下", "English": "easy", "Español": "fácil",
+        "Русский": "легко", "العربية": "سهل", "हिंदी": "आसान",
+        "Português": "fácil", "Bahasa Indonesia": "gampang", "日本語": "余裕",
+        "Français": "facile", "Deutsch": "einfach", "한국어": "쉽네",
+        "Tiếng Việt": "dễ thôi", "Italiano": "facile", "தமிழ்": "எளிது",
+        "Türkçe": "kolaydı", "Polski": "łatwo"
+      }
+    },
+    {
+      "aliases": ["pog"],
+      "meaning": "awesome / amazing",
+      "names": {
+        "简体中文": "太强了", "English": "pog", "Español": "épico",
+        "Русский": "круто", "العربية": "رهيب", "हिंदी": "कमाल",
+        "Português": "épico", "Bahasa Indonesia": "keren banget", "日本語": "すごっ",
+        "Français": "énorme", "Deutsch": "krass", "한국어": "대박",
+        "Tiếng Việt": "đỉnh thật", "Italiano": "epico", "தமிழ்": "அபாரம்",
+        "Türkçe": "efso", "Polski": "kozacko"
+      }
+    },
+    {
+      "aliases": ["rip"],
+      "meaning": "rest in peace",
+      "names": {
+        "简体中文": "节哀", "English": "rest in peace", "Español": "en paz descanse",
+        "Русский": "земля пухом", "العربية": "رحمه الله", "हिंदी": "शांति मिले",
+        "Português": "descanse em paz", "Bahasa Indonesia": "turut berduka", "日本語": "南無",
+        "Français": "repose en paix", "Deutsch": "ruhe in Frieden", "한국어": "삼가 고인의 명복을",
+        "Tiếng Việt": "chia buồn", "Italiano": "riposa in pace", "தமிழ்": "ஆழ்ந்த இரங்கல்",
+        "Türkçe": "huzur içinde yatsın", "Polski": "spoczywaj w pokoju"
+      }
+    },
+    {
+      "aliases": ["wp"],
+      "meaning": "well played",
+      "names": {
+        "简体中文": "打得好", "English": "well played", "Español": "bien jugado",
+        "Русский": "отлично сыграно", "العربية": "أحسنت اللعب", "हिंदी": "अच्छा खेला",
+        "Português": "bem jogado", "Bahasa Indonesia": "main bagus", "日本語": "ナイスプレイ",
+        "Français": "bien joué", "Deutsch": "gut gespielt", "한국어": "잘 싸웠어요",
+        "Tiếng Việt": "chơi hay lắm", "Italiano": "ben giocato", "தமிழ்": "நன்றாக ஆடினாய்",
+        "Türkçe": "iyi oynadın", "Polski": "dobrze zagrane"
+      }
+    },
+    {
+      "aliases": ["nt"],
+      "meaning": "nice try",
+      "names": {
+        "简体中文": "差一点", "English": "nice try", "Español": "buen intento",
+        "Русский": "хорошая попытка", "العربية": "محاولة جيدة", "हिंदी": "अच्छी कोशिश",
+        "Português": "boa tentativa", "Bahasa Indonesia": "hampir saja", "日本語": "惜しい",
+        "Français": "bien essayé", "Deutsch": "guter Versuch", "한국어": "아깝다",
+        "Tiếng Việt": "suýt nữa thì được", "Italiano": "bel tentativo", "தமிழ்": "நல்ல முயற்சி",
+        "Türkçe": "iyi denemeydi", "Polski": "niezła próba"
+      }
+    },
+    {
+      "aliases": ["op"],
+      "meaning": "overpowered",
+      "names": {
+        "简体中文": "太强了", "English": "overpowered", "Español": "rotísimo",
+        "Русский": "имба", "العربية": "خارق", "हिंदी": "बहुत ताकतवर",
+        "Português": "apelão", "Bahasa Indonesia": "terlalu kuat", "日本語": "ぶっ壊れ",
+        "Français": "cheaté", "Deutsch": "übermächtig", "한국어": "사기다",
+        "Tiếng Việt": "quá mạnh", "Italiano": "troppo forte", "தமிழ்": "அதிக சக்தி",
+        "Türkçe": "aşırı güçlü", "Polski": "przegięte"
+      }
+    },
+    {
+      "aliases": ["hehe", "haha", "lol"],
+      "meaning": "laughing out loud",
+      "names": {
+        "简体中文": "哈哈", "English": "haha", "Español": "jaja",
+        "Русский": "ахах", "العربية": "هاها", "हिंदी": "हाहा",
+        "Português": "kaka", "Bahasa Indonesia": "wkwk", "日本語": "笑",
+        "Français": "mdr", "Deutsch": "haha", "한국어": "ㅋㅋ",
+        "Tiếng Việt": "haha", "Italiano": "ahha", "தமிழ்": "ஹாஹா",
+        "Türkçe": "haha", "Polski": "haha"
+      }
+    },
+    {
+      "aliases": ["lolol", "lololol"],
+      "meaning": "laughing a lot",
+      "names": {
+        "简体中文": "哈哈哈哈哈", "English": "hahaha", "Español": "jajaja",
+        "Русский": "ахахаха", "العربية": "هاهاها", "हिंदी": "हाहाहा",
+        "Português": "kkkkk", "Bahasa Indonesia": "wkwkwk", "日本語": "草",
+        "Français": "ptdr", "Deutsch": "hahaha", "한국어": "ㅋㅋㅋㅋ",
+        "Tiếng Việt": "hahaha", "Italiano": "ahahaha", "தமிழ்": "ஹாஹாஹா",
+        "Türkçe": "ahahaha", "Polski": "hahaha"
+      }
+    },
+    {
+      "aliases": ["lmao", "lmfao", "rofl"],
+      "meaning": "laughing my ass off",
+      "names": {
+        "简体中文": "笑死", "English": "lmao", "Español": "me parto de risa",
+        "Русский": "ржу не могу", "العربية": "أضحك بشدة", "हिंदी": "हँसी से लोटपोट",
+        "Português": "rindo muito", "Bahasa Indonesia": "ngakak", "日本語": "大爆笑",
+        "Français": "mort de rire", "Deutsch": "ich lach mich schlapp", "한국어": "빵 터짐",
+        "Tiếng Việt": "cười chết mất", "Italiano": "sto morendo dal ridere", "தமிழ்": "வயிறு குலுங்க சிரிக்கிறேன்",
+        "Türkçe": "gülmekten öldüm", "Polski": "leżę ze śmiechu"
+      }
+    },
+    {
+      "aliases": ["brb"],
+      "meaning": "be right back",
+      "names": {
+        "简体中文": "马上回来", "English": "be right back", "Español": "ya vuelvo",
+        "Русский": "скоро вернусь", "العربية": "سأعود فوراً", "हिंदी": "अभी आता हूँ",
+        "Português": "já volto", "Bahasa Indonesia": "sebentar ya", "日本語": "すぐ戻る",
+        "Français": "je reviens", "Deutsch": "bin gleich zurück", "한국어": "금방 올게요",
+        "Tiếng Việt": "quay lại ngay", "Italiano": "torno subito", "தமிழ்": "உடனே வருகிறேன்",
+        "Türkçe": "hemen dönerim", "Polski": "zaraz wracam"
+      }
+    },
+    {
+      "aliases": ["afk"],
+      "meaning": "away from keyboard",
+      "names": {
+        "简体中文": "挂机中", "English": "away from keyboard", "Español": "ausente",
+        "Русский": "отошёл", "العربية": "بعيد عن الجهاز", "हिंदी": "अभी कीबोर्ड से दूर हूँ",
+        "Português": "ausente", "Bahasa Indonesia": "sedang AFK", "日本語": "離席中",
+        "Français": "absent", "Deutsch": "abwesend", "한국어": "자리비움",
+        "Tiếng Việt": "đang AFK", "Italiano": "assente", "தமிழ்": "இப்போது இல்லை",
+        "Türkçe": "AFK", "Polski": "zaraz wracam (AFK)"
+      }
+    },
+    {
+      "aliases": ["o/"],
+      "meaning": "waving hello",
+      "names": {
+        "简体中文": "挥手打招呼", "English": "hello", "Español": "hola",
+        "Русский": "привет", "العربية": "مرحباً", "हिंदी": "नमस्ते",
+        "Português": "oi", "Bahasa Indonesia": "halo", "日本語": "やあ",
+        "Français": "salut", "Deutsch": "hallo", "한국어": "안녕",
+        "Tiếng Việt": "vẫy tay chào", "Italiano": "ciao", "தமிழ்": "வணக்கம்",
+        "Türkçe": "selam", "Polski": "cześć"
+      }
+    },
+    {
+      "aliases": ["o7"],
+      "meaning": "salute",
+      "names": {
+        "简体中文": "敬礼", "English": "salute", "Español": "saludo",
+        "Русский": "честь имею", "العربية": "تحية", "हिंदी": "सलाम",
+        "Português": "continência", "Bahasa Indonesia": "hormat", "日本語": "敬礼",
+        "Français": "salut militaire", "Deutsch": "Salut", "한국어": "충성",
+        "Tiếng Việt": "chào kiểu nghiêm", "Italiano": "saluto", "தமிழ்": "வணக்கம்",
+        "Türkçe": "selam dur", "Polski": "salutuję"
+      }
+    },
+    {
+      "aliases": ["gn"],
+      "meaning": "good night",
+      "names": {
+        "简体中文": "晚安", "English": "good night", "Español": "buenas noches",
+        "Русский": "спокойной ночи", "العربية": "تصبح على خير", "हिंदी": "शुभ रात्रि",
+        "Português": "boa noite", "Bahasa Indonesia": "selamat malam", "日本語": "おやすみ",
+        "Français": "bonne nuit", "Deutsch": "gute Nacht", "한국어": "잘 자요",
+        "Tiếng Việt": "ngủ ngon", "Italiano": "buonanotte", "தமிழ்": "இனிய இரவு",
+        "Türkçe": "iyi geceler", "Polski": "dobranoc"
+      }
+    },
+    {
+      "aliases": ["gm"],
+      "meaning": "good morning",
+      "names": {
+        "简体中文": "早上好", "English": "good morning", "Español": "buenos días",
+        "Русский": "доброе утро", "العربية": "صباح الخير", "हिंदी": "सुप्रभात",
+        "Português": "bom dia", "Bahasa Indonesia": "selamat pagi", "日本語": "おはよう",
+        "Français": "bonjour", "Deutsch": "guten Morgen", "한국어": "좋은 아침",
+        "Tiếng Việt": "chào buổi sáng", "Italiano": "buongiorno", "தமிழ்": "காலை வணக்கம்",
+        "Türkçe": "günaydın", "Polski": "dzień dobry"
+      }
+    },
+    {
+      "aliases": ["cya"],
+      "meaning": "see you",
+      "names": {
+        "简体中文": "再见", "English": "see you", "Español": "nos vemos",
+        "Русский": "увидимся", "العربية": "أراك لاحقاً", "हिंदी": "फिर मिलेंगे",
+        "Português": "até mais", "Bahasa Indonesia": "sampai jumpa", "日本語": "またね",
+        "Français": "à plus", "Deutsch": "bis dann", "한국어": "또 봐요",
+        "Tiếng Việt": "hẹn gặp lại", "Italiano": "ci vediamo", "தமிழ்": "பிறகு பார்க்கலாம்",
+        "Türkçe": "görüşürüz", "Polski": "na razie"
+      }
+    },
+    {
+      "aliases": ["gtg"],
+      "meaning": "got to go",
+      "names": {
+        "简体中文": "我得走了", "English": "got to go", "Español": "me tengo que ir",
+        "Русский": "мне пора", "العربية": "يجب أن أذهب", "हिंदी": "मुझे जाना होगा",
+        "Português": "tenho que ir", "Bahasa Indonesia": "aku harus pergi", "日本語": "もう行かなきゃ",
+        "Français": "je dois y aller", "Deutsch": "ich muss los", "한국어": "가봐야 해요",
+        "Tiếng Việt": "tôi phải đi rồi", "Italiano": "devo andare", "தமிழ்": "நான் போக வேண்டும்",
+        "Türkçe": "gitmem lazım", "Polski": "muszę lecieć"
+      }
+    },
+    {
+      "aliases": ["omw"],
+      "meaning": "on my way",
+      "names": {
+        "简体中文": "在路上", "English": "on my way", "Español": "en camino",
+        "Русский": "уже иду", "العربية": "أنا في الطريق", "हिंदी": "रास्ते में हूँ",
+        "Português": "a caminho", "Bahasa Indonesia": "sedang di jalan", "日本語": "今向かってる",
+        "Français": "j'arrive", "Deutsch": "bin unterwegs", "한국어": "가는 중이에요",
+        "Tiếng Việt": "đang tới", "Italiano": "sto arrivando", "தமிழ்": "வந்து கொண்டிருக்கிறேன்",
+        "Türkçe": "yoldayım", "Polski": "już idę"
+      }
+    },
+    {
+      "aliases": ["ily"],
+      "meaning": "I love you",
+      "names": {
+        "简体中文": "爱你", "English": "I love you", "Español": "te quiero",
+        "Русский": "я тебя люблю", "العربية": "أحبك", "हिंदी": "मैं तुमसे प्यार करता हूँ",
+        "Português": "eu te amo", "Bahasa Indonesia": "aku sayang kamu", "日本語": "大好き",
+        "Français": "je t'aime", "Deutsch": "ich hab dich lieb", "한국어": "사랑해요",
+        "Tiếng Việt": "yêu bạn", "Italiano": "ti voglio bene", "தமிழ்": "உன்னை நேசிக்கிறேன்",
+        "Türkçe": "seni seviyorum", "Polski": "kocham cię"
+      }
+    },
+    {
+      "aliases": ["sup"],
+      "meaning": "what's up",
+      "names": {
+        "简体中文": "在干嘛", "English": "what's up", "Español": "qué tal",
+        "Русский": "как дела", "العربية": "ما الأخبار", "हिंदी": "क्या हाल है",
+        "Português": "e aí", "Bahasa Indonesia": "apa kabar", "日本語": "調子どう",
+        "Français": "quoi de neuf", "Deutsch": "was geht", "한국어": "뭐 해요",
+        "Tiếng Việt": "đang làm gì thế", "Italiano": "come va", "தமிழ்": "என்ன விசேஷம்",
+        "Türkçe": "naber", "Polski": "co tam"
+      }
+    },
+    {
+      "aliases": ["omg"],
+      "meaning": "oh my god",
+      "names": {
+        "简体中文": "天啊", "English": "oh my god", "Español": "dios mío",
+        "Русский": "боже мой", "العربية": "يا إلهي", "हिंदी": "हे भगवान",
+        "Português": "meu deus", "Bahasa Indonesia": "ya ampun", "日本語": "まじか",
+        "Français": "oh mon dieu", "Deutsch": "oh mein Gott", "한국어": "세상에",
+        "Tiếng Việt": "trời ơi", "Italiano": "oh mio dio", "தமிழ்": "ஐயோ",
+        "Türkçe": "aman tanrım", "Polski": "o mój boże"
+      }
+    },
+    {
+      "aliases": ["bruh"],
+      "meaning": "bro",
+      "names": {
+        "简体中文": "兄弟", "English": "bro", "Español": "bro",
+        "Русский": "братан", "العربية": "يا أخي", "हिंदी": "भाई",
+        "Português": "mano", "Bahasa Indonesia": "bro", "日本語": "おいおい",
+        "Français": "frère", "Deutsch": "Bruder", "한국어": "형",
+        "Tiếng Việt": "bro", "Italiano": "fra", "தமிழ்": "நண்பா",
+        "Türkçe": "kanka", "Polski": "stary"
+      }
+    },
+    {
+      "aliases": ["pls"],
+      "meaning": "please",
+      "names": {
+        "简体中文": "求你了", "English": "please", "Español": "por favor",
+        "Русский": "пожалуйста", "العربية": "من فضلك", "हिंदी": "कृपया",
+        "Português": "por favor", "Bahasa Indonesia": "tolong", "日本語": "お願い",
+        "Français": "s'il te plaît", "Deutsch": "bitte", "한국어": "제발",
+        "Tiếng Việt": "làm ơn", "Italiano": "per favore", "தமிழ்": "தயவுசெய்து",
+        "Türkçe": "lütfen", "Polski": "proszę"
+      }
+    },
+    {
+      "aliases": ["lmk"],
+      "meaning": "let me know",
+      "names": {
+        "简体中文": "告诉我", "English": "let me know", "Español": "avísame",
+        "Русский": "дай знать", "العربية": "أخبرني", "हिंदी": "मुझे बताना",
+        "Português": "me avisa", "Bahasa Indonesia": "kabari aku", "日本語": "教えてね",
+        "Français": "tiens-moi au courant", "Deutsch": "sag mir Bescheid", "한국어": "알려줘요",
+        "Tiếng Việt": "cho tôi biết", "Italiano": "fammi sapere", "தமிழ்": "எனக்குத் தெரியப்படுத்து",
+        "Türkçe": "bana haber ver", "Polski": "daj znać"
+      }
+    },
+    {
+      "aliases": ["wdym", "wym"],
+      "meaning": "what do you mean",
+      "names": {
+        "简体中文": "什么意思", "English": "what do you mean", "Español": "qué quieres decir",
+        "Русский": "что ты имеешь в виду", "العربية": "ماذا تقصد", "हिंदी": "क्या मतलब है",
+        "Português": "como assim", "Bahasa Indonesia": "maksudnya apa", "日本語": "どういう意味",
+        "Français": "qu'est-ce que tu veux dire", "Deutsch": "was meinst du", "한국어": "무슨 뜻이에요",
+        "Tiếng Việt": "ý bạn là gì", "Italiano": "cosa intendi", "தமிழ்": "என்ன அர்த்தம்",
+        "Türkçe": "ne demek istiyorsun", "Polski": "co masz na myśli"
+      }
+    },
+    {
+      "aliases": ["idc"],
+      "meaning": "I don't care",
+      "names": {
+        "简体中文": "不在乎", "English": "I don't care", "Español": "no me importa",
+        "Русский": "мне всё равно", "العربية": "لا أهتم", "हिंदी": "मुझे परवाह नहीं",
+        "Português": "não ligo", "Bahasa Indonesia": "aku tidak peduli", "日本語": "どうでもいい",
+        "Français": "je m'en fiche", "Deutsch": "ist mir egal", "한국어": "상관없어요",
+        "Tiếng Việt": "không quan tâm", "Italiano": "non mi importa", "தமிழ்": "எனக்குக் கவலையில்லை",
+        "Türkçe": "umurumda değil", "Polski": "nie obchodzi mnie to"
+      }
+    },
+    {
+      "aliases": ["ikr"],
+      "meaning": "I know, right",
+      "names": {
+        "简体中文": "就是说", "English": "I know, right", "Español": "ya ves",
+        "Русский": "согласен", "العربية": "أعرف ذلك", "हिंदी": "सही कहा",
+        "Português": "né", "Bahasa Indonesia": "bener banget", "日本語": "それな",
+        "Français": "grave", "Deutsch": "stimmt total", "한국어": "그러니까요",
+        "Tiếng Việt": "đúng vậy", "Italiano": "davvero", "தமிழ்": "அதானே",
+        "Türkçe": "aynen öyle", "Polski": "dokładnie"
+      }
+    },
+    {
+      "aliases": ["ngl", "tbh"],
+      "meaning": "not gonna lie / to be honest",
+      "names": {
+        "简体中文": "说实话", "English": "to be honest", "Español": "la verdad",
+        "Русский": "честно говоря", "العربية": "بصراحة", "हिंदी": "सच कहूँ तो",
+        "Português": "pra ser sincero", "Bahasa Indonesia": "jujur aja", "日本語": "正直なところ",
+        "Français": "franchement", "Deutsch": "ehrlich gesagt", "한국어": "솔직히",
+        "Tiếng Việt": "nói thật thì", "Italiano": "onestamente", "தமிழ்": "உண்மையைச் சொன்னால்",
+        "Türkçe": "dürüst olmak gerekirse", "Polski": "szczerze mówiąc"
+      }
+    },
+    {
+      "aliases": ["fr"],
+      "meaning": "for real",
+      "names": {
+        "简体中文": "真的", "English": "for real", "Español": "en serio",
+        "Русский": "серьёзно", "العربية": "حقاً", "हिंदी": "सच में",
+        "Português": "sério", "Bahasa Indonesia": "beneran", "日本語": "ガチで",
+        "Français": "pour de vrai", "Deutsch": "echt jetzt", "한국어": "진짜로",
+        "Tiếng Việt": "thật đấy", "Italiano": "sul serio", "தமிழ்": "நிஜமாகவே",
+        "Türkçe": "cidden", "Polski": "na serio"
+      }
+    },
+    {
+      "aliases": ["rq"],
+      "meaning": "real quick",
+      "names": {
+        "简体中文": "马上", "English": "real quick", "Español": "rápido",
+        "Русский": "быстро", "العربية": "بسرعة", "हिंदी": "जल्दी से",
+        "Português": "rapidinho", "Bahasa Indonesia": "sebentar aja", "日本語": "手早く",
+        "Français": "vite fait", "Deutsch": "ganz schnell", "한국어": "금방",
+        "Tiếng Việt": "ngay bây giờ", "Italiano": "veloce", "தமிழ்": "விரைவாக",
+        "Türkçe": "hemen", "Polski": "szybko"
+      }
+    },
+    {
+      "aliases": ["asap"],
+      "meaning": "as soon as possible",
+      "names": {
+        "简体中文": "尽快", "English": "as soon as possible", "Español": "cuanto antes",
+        "Русский": "как можно скорее", "العربية": "في أقرب وقت", "हिंदी": "जितनी जल्दी हो सके",
+        "Português": "o quanto antes", "Bahasa Indonesia": "secepatnya", "日本語": "なるべく早く",
+        "Français": "dès que possible", "Deutsch": "so schnell wie möglich", "한국어": "최대한 빨리",
+        "Tiếng Việt": "càng sớm càng tốt", "Italiano": "il prima possibile", "தமிழ்": "எவ்வளவு விரைவாக முடியுமோ",
+        "Türkçe": "en kısa sürede", "Polski": "jak najszybciej"
+      }
+    },
+    {
+      "aliases": ["imo"],
+      "meaning": "in my opinion",
+      "names": {
+        "简体中文": "我觉得", "English": "in my opinion", "Español": "en mi opinión",
+        "Русский": "по-моему", "العربية": "في رأيي", "हिंदी": "मेरी राय में",
+        "Português": "na minha opinião", "Bahasa Indonesia": "menurutku", "日本語": "個人的には",
+        "Français": "à mon avis", "Deutsch": "meiner Meinung nach", "한국어": "내 생각엔",
+        "Tiếng Việt": "theo tôi nghĩ", "Italiano": "secondo me", "தமிழ்": "என் கருத்தில்",
+        "Türkçe": "bence", "Polski": "moim zdaniem"
+      }
+    },
+    {
+      "aliases": ["btw"],
+      "meaning": "by the way",
+      "names": {
+        "简体中文": "顺便说", "English": "by the way", "Español": "por cierto",
+        "Русский": "кстати", "العربية": "بالمناسبة", "हिंदी": "वैसे",
+        "Português": "aliás", "Bahasa Indonesia": "ngomong-ngomong", "日本語": "ちなみに",
+        "Français": "au fait", "Deutsch": "übrigens", "한국어": "그나저나",
+        "Tiếng Việt": "tiện thể", "Italiano": "a proposito", "தமிழ்": "அது சரி",
+        "Türkçe": "bu arada", "Polski": "przy okazji"
+      }
+    },
+    {
+      "aliases": ["idk"],
+      "meaning": "I don't know",
+      "names": {
+        "简体中文": "不知道", "English": "I don't know", "Español": "no sé",
+        "Русский": "не знаю", "العربية": "لا أعرف", "हिंदी": "मुझे नहीं पता",
+        "Português": "não sei", "Bahasa Indonesia": "entahlah", "日本語": "知らない",
+        "Français": "je ne sais pas", "Deutsch": "keine Ahnung", "한국어": "몰라요",
+        "Tiếng Việt": "không biết", "Italiano": "non lo so", "தமிழ்": "எனக்குத் தெரியாது",
+        "Türkçe": "bilmiyorum", "Polski": "nie wiem"
+      }
+    },
+    {
+      "aliases": ["ik"],
+      "meaning": "I know",
+      "names": {
+        "简体中文": "我知道", "English": "I know", "Español": "lo sé",
+        "Русский": "я знаю", "العربية": "أعرف", "हिंदी": "मुझे पता है",
+        "Português": "eu sei", "Bahasa Indonesia": "aku tahu", "日本語": "知ってる",
+        "Français": "je sais", "Deutsch": "ich weiß", "한국어": "알아요",
+        "Tiếng Việt": "tôi biết", "Italiano": "lo so", "தமிழ்": "எனக்குத் தெரியும்",
+        "Türkçe": "biliyorum", "Polski": "wiem"
+      }
+    },
+    {
+      "aliases": ["nvm"],
+      "meaning": "never mind",
+      "names": {
+        "简体中文": "算了", "English": "never mind", "Español": "no importa",
+        "Русский": "забей", "العربية": "لا يهم", "हिंदी": "कोई बात नहीं",
+        "Português": "deixa pra lá", "Bahasa Indonesia": "tidak jadi", "日本語": "なんでもない",
+        "Français": "laisse tomber", "Deutsch": "schon gut", "한국어": "됐어요",
+        "Tiếng Việt": "thôi bỏ đi", "Italiano": "lascia stare", "தமிழ்": "பரவாயில்லை விடு",
+        "Türkçe": "boş ver", "Polski": "nieważne"
+      }
+    },
+    {
+      "aliases": ["rn"],
+      "meaning": "right now",
+      "names": {
+        "简体中文": "现在", "English": "right now", "Español": "ahora mismo",
+        "Русский": "прямо сейчас", "العربية": "الآن", "हिंदी": "अभी",
+        "Português": "agora", "Bahasa Indonesia": "sekarang", "日本語": "今すぐ",
+        "Français": "maintenant", "Deutsch": "jetzt gerade", "한국어": "지금",
+        "Tiếng Việt": "bây giờ", "Italiano": "adesso", "தமிழ்": "இப்போது",
+        "Türkçe": "şimdi", "Polski": "teraz"
+      }
+    },
+    {
+      "aliases": ["ig"],
+      "meaning": "I guess",
+      "names": {
+        "简体中文": "我猜", "English": "I guess", "Español": "supongo",
+        "Русский": "наверное", "العربية": "أعتقد", "हिंदी": "मुझे लगता है",
+        "Português": "acho que sim", "Bahasa Indonesia": "kurasa", "日本語": "多分ね",
+        "Français": "je suppose", "Deutsch": "schätze schon", "한국어": "아마도",
+        "Tiếng Việt": "tôi đoán", "Italiano": "credo", "தமிழ்": "நினைக்கிறேன்",
+        "Türkçe": "sanırım", "Polski": "chyba tak"
+      }
+    },
+    {
+      "aliases": ["wts"],
+      "meaning": "want to sell",
+      "names": {
+        "简体中文": "要卖", "English": "want to sell", "Español": "vendo",
+        "Русский": "продам", "العربية": "للبيع", "हिंदी": "बेचना है",
+        "Português": "vendo", "Bahasa Indonesia": "jual", "日本語": "売ります",
+        "Français": "à vendre", "Deutsch": "verkaufe", "한국어": "팝니다",
+        "Tiếng Việt": "cần bán", "Italiano": "vendo", "தமிழ்": "விற்கிறேன்",
+        "Türkçe": "satılık", "Polski": "sprzedam"
+      }
+    },
+    {
+      "aliases": ["wtb"],
+      "meaning": "want to buy",
+      "names": {
+        "简体中文": "要买", "English": "want to buy", "Español": "compro",
+        "Русский": "куплю", "العربية": "مطلوب للشراء", "हिंदी": "खरीदना है",
+        "Português": "compro", "Bahasa Indonesia": "beli", "日本語": "買います",
+        "Français": "achète", "Deutsch": "kaufe", "한국어": "삽니다",
+        "Tiếng Việt": "cần mua", "Italiano": "compro", "தமிழ்": "வாங்குகிறேன்",
+        "Türkçe": "alınır", "Polski": "kupię"
+      }
+    },
+    {
+      "aliases": ["lf"],
+      "meaning": "looking for",
+      "names": {
+        "简体中文": "找", "English": "looking for", "Español": "busco",
+        "Русский": "ищу", "العربية": "أبحث عن", "हिंदी": "ढूँढ रहा हूँ",
+        "Português": "procurando", "Bahasa Indonesia": "cari", "日本語": "募集中",
+        "Français": "cherche", "Deutsch": "suche", "한국어": "구해요",
+        "Tiếng Việt": "tìm", "Italiano": "cerco", "தமிழ்": "தேடுகிறேன்",
+        "Türkçe": "arıyorum", "Polski": "szukam"
+      }
+    },
+    {
+      "aliases": ["lfm", "lfp"],
+      "meaning": "looking for party / more players",
+      "names": {
+        "简体中文": "找人组队", "English": "looking for party", "Español": "busco grupo",
+        "Русский": "ищу группу", "العربية": "أبحث عن فريق", "हिंदी": "टीम ढूँढ रहा हूँ",
+        "Português": "procurando grupo", "Bahasa Indonesia": "cari tim", "日本語": "パーティ募集",
+        "Français": "cherche groupe", "Deutsch": "suche Gruppe", "한국어": "파티 구함",
+        "Tiếng Việt": "tìm người chơi cùng", "Italiano": "cerco gruppo", "தமிழ்": "குழு தேடுகிறேன்",
+        "Türkçe": "grup arıyorum", "Polski": "szukam drużyny"
+      }
+    },
+    { "aliases": ["uk"], "meaning": "you know", "names": { "简体中文": "你知道吗/你知道吧" } },
+    { "aliases": ["do uk"], "meaning": "do you know", "names": { "简体中文": "你们知道吗/你知道吗" } },
+    { "aliases": ["lwk", "lowkey"], "meaning": "lowkey", "names": { "简体中文": "有点/低调地" } },
+    { "aliases": ["ntg"], "meaning": "nothing", "names": { "简体中文": "没什么" } },
+    { "aliases": ["ppl"], "meaning": "people", "names": { "简体中文": "大家/人们", "Tiếng Việt": "mọi người" } },
+    { "aliases": ["tho"], "meaning": "though", "names": { "简体中文": "不过/虽然", "Tiếng Việt": "tuy nhiên" } },
+    { "aliases": ["smth"], "meaning": "something", "names": { "简体中文": "什么东西", "Tiếng Việt": "cái gì đó" } },
+    { "aliases": ["imma"], "meaning": "I am going to", "names": { "简体中文": "我准备/我要", "Tiếng Việt": "tôi sắp" } },
+    { "aliases": ["js"], "meaning": "just", "names": { "简体中文": "只是/就", "Tiếng Việt": "chỉ là" } },
+    { "aliases": ["wtf"], "meaning": "what the fuck", "names": { "简体中文": "卧槽/搞什么", "Tiếng Việt": "cái quái gì vậy" } },
+    { "aliases": ["tf"], "meaning": "the fuck", "names": { "简体中文": "到底/搞什么", "Tiếng Việt": "quái gì thế" } },
+    { "aliases": ["u"], "meaning": "you" },
+    { "aliases": ["ur"], "meaning": "your" },
+    { "aliases": ["urs"], "meaning": "yours" },
+    { "aliases": ["im"], "meaning": "I am" },
+    { "aliases": ["ive"], "meaning": "I have" },
+    { "aliases": ["dont"], "meaning": "do not" },
+    { "aliases": ["cant"], "meaning": "cannot" },
+    { "aliases": ["wont"], "meaning": "will not" },
+    { "aliases": ["doesnt"], "meaning": "does not" },
+    { "aliases": ["didnt"], "meaning": "did not" },
+    { "aliases": ["lemme"], "meaning": "let me" },
+    { "aliases": ["gimme"], "meaning": "give me" },
+    { "aliases": ["smh"], "meaning": "shaking my head" },
+    { "aliases": ["gonna"], "meaning": "going to" },
+    { "aliases": ["wanna"], "meaning": "want to" },
+    { "aliases": ["gotta"], "meaning": "got to" },
+    { "aliases": ["kinda"], "meaning": "kind of" },
+    { "aliases": ["sorta"], "meaning": "sort of" },
+    { "aliases": ["cuz", "bc"], "meaning": "because" },
+    {
+      "aliases": ["awa", "qwq", "quq", "qaq", "qeq", "qoq", "ovo", "uwu", "uvu", "0w0", "0v0", "tvt", "t_t", "o_o", "orz", "otz", "otl", "233", "ww", "www", "xd"],
+      "keep": true
+    }
+  ]
+}

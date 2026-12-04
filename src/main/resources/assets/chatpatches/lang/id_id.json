@@ -7,7 +7,7 @@
   "chatstudy.notice.langLineBad": "[ChatPatch] %s: tidak dikenali %s",
   "chatstudy.notice.langLineEmpty": "[ChatPatch] %s: belum diatur",
   "chatstudy.notice.langLineNoAuto": "[ChatPatch] %s: Deteksi Otomatis tidak diizinkan",
-  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s → %s",
+  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s (%s)",
   "chatstudy.notice.langOk": "[ChatPatch] Bahasa dikenali:",
   "chatstudy.notice.notRunning": "Layanan tidak berjalan",
   "chatstudy.notice.supported": "; didukung:",

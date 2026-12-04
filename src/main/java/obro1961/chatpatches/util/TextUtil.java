@@ -97,11 +97,7 @@ public class TextUtil {
 		final String firstPlain = "     ↳ ";   // 宽度计算用（不含颜色码）
 		final String restPlain = "       ";
 
-		int maxWidth = chatLineWidth();          // 整行可用宽度（半角单位）
-		int firstAvail = Math.max(8, maxWidth - approxWidth(firstPlain));
-		int restAvail = Math.max(8, maxWidth - approxWidth(restPlain));
-
-		List<String> lines = wrapByWidth(translation, firstAvail, restAvail);
+		List<String> lines = wrapByActualWidth(translation, firstPlain, restPlain);
 
 		StringBuilder sb = new StringBuilder();
 		for (int i = 0; i < lines.size(); i++) {
@@ -123,6 +119,53 @@ public class TextUtil {
 	 * 所以 320 / 6 ≈ 53 个半角字符。这里用 {@code chatWidth} 换算，
 	 * 拿不到配置就按 320 算。
 	 */
+	private static List<String> wrapByActualWidth(String text, String firstPlain, String restPlain) {
+		try {
+			net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+			if (mc != null && mc.font != null) {
+				int px = (mc.gui != null && mc.gui.getChat() != null)
+						? mc.gui.getChat().getWidth()
+						: obro1961.chatpatches.ChatPatches.config.chatWidth;
+				if (px <= 0) {
+					px = 320;
+				}
+				int firstPx = Math.max(48, px - mc.font.width(firstPlain) - 4);
+				int restPx = Math.max(48, px - mc.font.width(restPlain) - 4);
+				return wrapByFontPixels(text, mc.font, firstPx, restPx);
+			}
+		} catch (Throwable ignored) {}
+		int maxWidth = chatLineWidth();
+		return wrapByWidth(text, Math.max(8, maxWidth - approxWidth(firstPlain)),
+				Math.max(8, maxWidth - approxWidth(restPlain)));
+	}
+
+	private static List<String> wrapByFontPixels(String text, net.minecraft.client.gui.Font font, int firstPx, int restPx) {
+		List<String> out = new ArrayList<>();
+		String remaining = text;
+		int avail = firstPx;
+		while (!remaining.isEmpty()) {
+			if (font.width(remaining) <= avail) {
+				out.add(remaining);
+				break;
+			}
+			String fit = font.plainSubstrByWidth(remaining, avail);
+			int cut = fit.length();
+			if (cut <= 0) {
+				cut = Character.charCount(remaining.codePointAt(0));
+			}
+			int spaceCut = remaining.lastIndexOf(' ', cut);
+			if (spaceCut > cut / 2 && spaceCut > 0) {
+				out.add(remaining.substring(0, spaceCut));
+				remaining = remaining.substring(spaceCut + 1);
+			} else {
+				out.add(remaining.substring(0, cut));
+				remaining = remaining.substring(cut);
+			}
+			avail = restPx;
+		}
+		return out;
+	}
+
 	private static int chatLineWidth() {
 		try {
 			int px = obro1961.chatpatches.ChatPatches.config.chatWidth;

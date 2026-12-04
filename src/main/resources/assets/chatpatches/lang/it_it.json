@@ -119,7 +119,7 @@
   "chatstudy.service.sovits": "GPT-SoVITS",
   "chatstudy.service.onlineTts": "Online speech (OpenAI-compatible)",
   "chatstudy.service.online": "Online translation (DeepSeek)",
-  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s → %s",
+  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s (%s)",
   "chatstudy.notice.langLineAuto": "[ChatPatch] %s: Auto Detect",
   "chatstudy.notice.langLineNoAuto": "[ChatPatch] %s: Auto Detect is not allowed",
   "chatstudy.notice.langLineBad": "[ChatPatch] %s: not recognised %s",

@@ -60,6 +60,9 @@ public class TranslateConfig {
     /** 目标语言 —— <b>任意语言都可以改</b>，中英只是默认值。 */
     public String targetLanguage = "简体中文";
 
+    /** 与 Minecraft 客户端语言设置同步模式：off（不联动）/ follow_mc（翻译跟随 MC）/ sync_mc（MC 跟随我）。 */
+    public String languageSyncMode = "off";
+
     /**
      * <b>出站：我打的是哪门语言</b> —— 与对照表<b>锁死</b>（用户要求）。
      *
@@ -76,6 +79,9 @@ public class TranslateConfig {
      * <b>文本里有没有【这里声明的语言】的字符</b> ✓ —— 出 bug 时改配置就能改行为 ✓
      */
     public String outgoingSourceLanguage = "中文";
+
+    /** 禁用的术语表文件名列表（位于 config/chatpatches/glossary/，不写则默认启用）。 */
+    public List<String> disabledGlossaries = new ArrayList<>();
 
     /** 当前用哪个服务商（填**槽位号**；老配置里是 {@link ApiProvider#name}，启动时自动迁移）；留空则按列表顺序第一个能用的。 */
     public String activeProvider = "";
@@ -144,11 +150,23 @@ public class TranslateConfig {
     /** 冷却上限（连续撞很多次也不会超过它）。 */
     public int rateLimitBackoffMaxMs = 120000;
 
+    /** 错峰对冲：上一个源还没回时，隔多久启动下一个源（毫秒）。 */
+    public long hedgeStaggerMs = 3000L;
+
+    /** 错峰对冲：单条消息翻译的硬超时上限（毫秒）。 */
+    public long hedgeHardMs = 12_000L;
+
+    /** 错峰对冲：单条消息最多同时在飞的请求数。 */
+    public int hedgeMaxInflight = 3;
+
     /** GET 型接口两次请求的最小间隔（毫秒），防限流。 */
     public int minIntervalMs = 800;
 
     /** 出站翻译：自己打中文时是否翻成英文再发出去。 */
     public boolean translateOutgoing = true;
+
+    /** 发送前回车预览：开启后首次按 Enter 在输入框上方预览译文，再按 Enter 才发出（Esc 取消）。 */
+    public boolean outgoingPreview = false;
 
     /**
      * <b>点击后翻译</b>（R16，用户 2026-10-20：「把点击后翻译加入我们的模组，作为一个选项」）。
@@ -178,6 +196,9 @@ public class TranslateConfig {
 
 	/** 是否翻译系统消息（服务器公告/进出服提示）；关闭时只翻命中 systemKeywords 的。 */
 	public boolean translateSystemMessages = false;
+
+	/** 是否开启无发送人系统消息的自动模板收敛（命中高频系统模板后跳过翻译）。 */
+	public boolean systemTemplateMining = true;
 
     /** 出站翻译的目标语言。 */
     public String outgoingTargetLanguage = "English";
@@ -224,9 +245,20 @@ public class TranslateConfig {
      */
     public List<String> channelCommands = new ArrayList<>(defaultChannelCommands());
 
-    /** 常见频道命令词。用户可按自己服务器的 {@code /help} 增删。 */
+    /** 私聊类命令词（格式：/cmd 玩家名 正文），跳过玩家名只翻正文。 */
+    public List<String> whisperCommands = new ArrayList<>(defaultWhisperCommands());
+
+    /** 常见出站命令词（不带 * 整段翻译，带 * 跳过第 1 个参数如玩家名）。用户可按自己服务器的 {@code /help} 增删。 */
     public static List<String> defaultChannelCommands() {
-        return List.of("g", "gc", "global", "l", "lc", "local", "ch", "channel");
+        return List.of(
+                "g", "gc", "global", "l", "lc", "local", "ch", "channel", "r", "reply",
+                "msg *", "tell *", "w *", "whisper *"
+        );
+    }
+
+    /** 兼容旧字段：默认空，统一由 {@link #channelCommands} 中的 {@code cmd *} 语法控制。 */
+    public static List<String> defaultWhisperCommands() {
+        return List.of();
     }
 
     /**

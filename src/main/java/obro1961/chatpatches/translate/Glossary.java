@@ -85,19 +85,14 @@ public final class Glossary {
     private Glossary() {
     }
 
-    /** 术语表文件。**改名接管**：老名 glossary.json，新名 4-glossary.json。 */
+    /** 术语表文件夹（{@code config/chatpatches/glossary/}）：放通用表 {@code common.json} 与各服务器包 {@code *.json}。 */
+    public static Path dir() {
+        return ConfigStore.dir().resolve("glossary");
+    }
+
+    /** 兼容旧调用点：返回通用术语表路径 {@code glossary/common.json}。 */
     public static Path file() {
-        Path p = ConfigStore.dir().resolve("4-glossary.json");
-        Path legacy = ConfigStore.dir().resolve("glossary.json");
-        if (!Files.exists(p) && Files.exists(legacy)) {
-            try {
-                Files.copy(legacy, p);
-                ChatPatches.LOGGER.info("[chatpatch] 配置改名：glossary.json → 4-glossary.json（旧文件保留）");
-            } catch (Exception e) {
-                ChatPatches.LOGGER.warn("[chatpatch] 生成 4-glossary.json 失败（继续用旧文件）: {}", e.toString());
-            }
-        }
-        return p;
+        return dir().resolve("common.json");
     }
 
     public static Map<String, String> terms() {
@@ -139,94 +134,147 @@ public final class Glossary {
     }
 
     /**
-     * 读表；文件不存在就写一份带种子的；旧格式（平铺 map）自动迁移。
-     *
-     * <p>注意：配置<b>只在启动时读一次</b>，改完要重启（或 {@code /chatstudy reload}）。
+     * 扫描 {@code config/chatpatches/glossary/*.json} 并按「common.json 优先，服务器包覆盖」合并加载。
+     * 文件夹为空时自动释放默认 {@code common.json} 与 {@code mia.json}。
      */
     public static void load() {
         try {
-            Path f = file();
-            Files.createDirectories(f.getParent());
+            Path d = dir();
+            GlossaryPack.ensureStarterPacks(d);
 
-            if (!Files.exists(f)) {
-                // ★★ 三张表都要塞 —— 这里漏了 expand 造成过一个很隐蔽的 bug。
-                //
-                //   原来只写 apply(seedTerms(), seedKeep())，还直接 return 跳过了 mergeSeeds()，
-                //   结果【全新安装】生成的 glossary.json 里 expand 是空的 ✗。
-                //   后果分两边都不响：
-                //     · 朗读：lmk 展不开（且 ty/gg 还能展开 —— 因为它们在朗读配置自己的替换表里，
-                //       于是现象是"有的能展开有的不能"，极难看出是这张表空的）
-                //     · 入站翻译：lmk / nvm / tbh 这些术语提示从来没生效过
-                //   而老配置看不出问题 —— 因为它走的是下面的 mergeSeeds()，那条路会补 expand。
-                //   **只有"全新安装"这条路能暴露它**（这正是那个全新安装测试端抓到的）。
-                //
-                // ★★ 2026-10-13 又踩了同一类坑（第二次！）：
-                //   这次漏的是第四张表 seedByLanguage() —— 全新安装时 byLanguage 写成空对象 {} ✗。
-                //   后果（用户实测）：「am poor pls donate」翻出来是
-                //     「Tui nghèo quá, 求你了 donate đi.」✗ —— 越南语里嵌了个中文词 ✗
-                //   因为越南语表空 → 提示词只能拿中文表的 pls=求你了 → 模型照抄 ✗
-                //   ★ 教训：这个分支有四张表，以后加第五张也会漏 —— 所以让 apply 的
-                //     四参重载【必须显式传】，别再退回三参 ✗
-                apply(seedTerms(), seedKeep(), seedExpand(), seedByLanguage());
-                save(f);
-                ChatPatches.LOGGER.info("[chatpatch] 已生成术语表: {}（术语表 {} 条 / 不翻译表 {} 条 / "
-                                + "英英展开表 {} 条 / 分语言对照表 {} 种语言）",
-                        f.toAbsolutePath(), terms.size(), keep.size(), expand.size(), byLanguage.size());
-                return;
+            List<Path> files = scanPackFiles(d);
+            Set<String> disabled = disabledSet();
+
+            Map<String, String> mergedTerms = new LinkedHashMap<>();
+            Set<String> mergedKeep = new LinkedHashSet<>();
+            Map<String, String> mergedExpand = new LinkedHashMap<>();
+            Map<String, Map<String, String>> mergedByLang = new LinkedHashMap<>();
+            int loadedPacks = 0;
+
+            for (Path p : files) {
+                String fn = p.getFileName().toString();
+                if (disabled.contains(fn)) {
+                    continue;
+                }
+                try {
+                    String json = Files.readString(p, StandardCharsets.UTF_8);
+                    GlossaryPack.mergeInto(json, mergedTerms, mergedKeep, mergedExpand, mergedByLang);
+                    loadedPacks++;
+                } catch (Exception bad) {
+                    ChatPatches.LOGGER.warn("[chatpatch] 术语包读取失败（已跳过，不覆盖文件）{}: {}", fn, bad.toString());
+                }
             }
 
-            String json = Files.readString(f, StandardCharsets.UTF_8);
-
-            // ★★ 解析不了就【立刻返回，绝不往下走，更不覆盖文件】。
-            //
-            //   为什么必须在这里挡：loadFromJson 内部把解析异常【吞掉了】——
-            //   解析失败它会掉进 readLegacy 分支，面对一段残缺 JSON 只能读出一张【空表】，
-            //   然后下面那句 save(f) 就把用户的文件【覆盖成种子表】。
-            //   用户的感受是：改术语表时打错一个引号 → 重启 → 自己加的几百条全没了。
-            //
-            //   现在的行为：内存里先用内置种子顶着（功能不至于瘫），
-            //   但【一个字都不写回文件】，用户把 JSON 改好重启即可，数据还在。
-            try {
-                JsonParser.parseString(json).getAsJsonObject();
-            } catch (Exception bad) {
-                apply(seedTerms(), seedKeep());
-                ChatPatches.LOGGER.warn("[chatpatch] 术语表 JSON 解析失败，"
-                        + "【没有覆盖你的文件】，本次先用内置种子（把 {} 改好再重启即可）: {}",
-                        f.toAbsolutePath(), bad.toString());
-                return;
+            if (loadedPacks == 0 && files.isEmpty()) {
+                loadBuiltinFallback(mergedTerms, mergedKeep, mergedExpand, mergedByLang);
             }
-
-            loadFromJson(json);
-
-            int added = mergeSeeds();
-            // ★ 双向表：老配置里"值还是单一说法"的，升级成「打得好/恭喜/祝贺」这种多说法写法。
-            //   不升级的话，"打祝贺出 gg"在老用户那儿永远不生效（合并只补缺、不覆盖）。
-            int upgraded = upgradeValues();
-            save(f); // 统一写回新格式，顺带完成旧格式迁移
-            ChatPatches.LOGGER.info("[chatpatch] 术语表 {} 条 / 不翻译表 {} 条 / 英英展开表 {} 条"
-                            + "（补入 {} 条新种子，升级 {} 条为多说法）",
-                    terms.size(), keep.size(), expand.size(), added, upgraded);
+            apply(mergedTerms, mergedKeep, mergedExpand, mergedByLang);
+            ChatPatches.LOGGER.info("[chatpatch] 已加载 {} 个术语包（术语 {} 条 / 不翻译 {} 条 / 展开 {} 条 / 分语言 {} 种）",
+                    loadedPacks, terms.size(), keep.size(), expand.size(), byLanguage.size());
         } catch (Exception e) {
-            ChatPatches.LOGGER.warn("[chatpatch] 术语表读取失败，改用内置种子", e);
-            apply(seedTerms(), seedKeep());
+            ChatPatches.LOGGER.warn("[chatpatch] 术语表文件夹加载失败，改用内置默认包", e);
+            Map<String, String> t = new LinkedHashMap<>();
+            Set<String> k = new LinkedHashSet<>();
+            Map<String, String> ex = new LinkedHashMap<>();
+            Map<String, Map<String, String>> bl = new LinkedHashMap<>();
+            loadBuiltinFallback(t, k, ex, bl);
+            apply(t, k, ex, bl);
         }
     }
 
-    /**
-     * 从 JSON 文本载入，自动识别新旧格式。
-     *
-     * <p>旧格式是平铺的 map（值为空串表示“不翻译”），读到就迁移成两张表。
-     * 抽成 public 是为了能单独测——**迁移一旦有 bug 就是整张表丢光**，不能只靠"跑一次看看"。
-     */
+    private static List<Path> scanPackFiles(Path d) {
+        List<Path> out = new ArrayList<>();
+        if (!Files.isDirectory(d)) {
+            return out;
+        }
+        try (var stream = Files.list(d)) {
+            stream.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".json"))
+                    .sorted((a, b) -> {
+                        String na = a.getFileName().toString();
+                        String nb = b.getFileName().toString();
+                        if ("common.json".equalsIgnoreCase(na) && !"common.json".equalsIgnoreCase(nb)) return -1;
+                        if (!"common.json".equalsIgnoreCase(na) && "common.json".equalsIgnoreCase(nb)) return 1;
+                        return na.compareToIgnoreCase(nb);
+                    })
+                    .forEach(out::add);
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private static Set<String> disabledSet() {
+        TranslateConfig cfg = ConfigStore.translate();
+        if (cfg == null || cfg.disabledGlossaries == null) {
+            return Set.of();
+        }
+        Set<String> s = new LinkedHashSet<>();
+        for (String name : cfg.disabledGlossaries) {
+            if (name != null && !name.isBlank()) {
+                s.add(name.trim());
+            }
+        }
+        return s;
+    }
+
+    private static void loadBuiltinFallback(
+            Map<String, String> t, Set<String> k, Map<String, String> ex, Map<String, Map<String, String>> bl) {
+        GlossaryPack.mergeBuiltinResource("common.json", t, k, ex, bl);
+        GlossaryPack.mergeBuiltinResource("mia.json", t, k, ex, bl);
+    }
+
+    /** 列出 {@code glossary/} 下所有术语包及其启用状态（供设置界面使用）。 */
+    public static List<GlossaryPack.PackInfo> listPacks() {
+        Path d = dir();
+        GlossaryPack.ensureStarterPacks(d);
+        Set<String> disabled = disabledSet();
+        List<GlossaryPack.PackInfo> list = new ArrayList<>();
+        for (Path p : scanPackFiles(d)) {
+            String fn = p.getFileName().toString();
+            int count = 0;
+            try {
+                String json = Files.readString(p, StandardCharsets.UTF_8);
+                count = GlossaryPack.mergeInto(json, new LinkedHashMap<>(), new LinkedHashSet<>(),
+                        new LinkedHashMap<>(), new LinkedHashMap<>());
+            } catch (Exception ignored) {}
+            list.add(new GlossaryPack.PackInfo(fn, !disabled.contains(fn), count));
+        }
+        return list;
+    }
+
+    public static boolean isPackEnabled(String fileName) {
+        return fileName != null && !disabledSet().contains(fileName.trim());
+    }
+
+    public static void setPackEnabled(String fileName, boolean enabled) {
+        TranslateConfig cfg = ConfigStore.translate();
+        if (cfg == null || fileName == null || fileName.isBlank()) {
+            return;
+        }
+        if (cfg.disabledGlossaries == null) {
+            cfg.disabledGlossaries = new ArrayList<>();
+        }
+        String fn = fileName.trim();
+        cfg.disabledGlossaries.removeIf(s -> s != null && s.equalsIgnoreCase(fn));
+        if (!enabled) {
+            cfg.disabledGlossaries.add(fn);
+        }
+        ConfigStore.saveTranslate();
+        load();
+    }
+
+    /** 从单个 JSON 文本载入，支持新版 {@code entries} 本体格式与简写格式。 */
     public static void loadFromJson(String json) {
         JsonObject root = null;
         try {
             root = JsonParser.parseString(json).getAsJsonObject();
-        } catch (Exception ignored) {
-            // 解析不了就走迁移分支，由 readLegacy 兜住
-        }
-        if (root != null && (root.has("glossary") || root.has("keepOriginal"))) {
-            readNew(root);
+        } catch (Exception ignored) {}
+        if (root != null && (root.has("entries") || root.has("glossary") || root.has("keepOriginal")
+                || root.has("expand") || root.has("byLanguage"))) {
+            Map<String, String> t = new LinkedHashMap<>();
+            Set<String> k = new LinkedHashSet<>();
+            Map<String, String> ex = new LinkedHashMap<>();
+            Map<String, Map<String, String>> bl = new LinkedHashMap<>();
+            GlossaryPack.mergeInto(json, t, k, ex, bl);
+            apply(t, k, ex, bl);
         } else {
             readLegacy(json);
         }
@@ -301,16 +349,20 @@ public final class Glossary {
         if (text == null || text.isBlank() || (terms.isEmpty() && keep.isEmpty())) {
             return Match.EMPTY;
         }
-        String body = text.trim();
-        // ★ 锁死：这门语言有专属表就【只】用它；没有才用中文表
+        String body = obro1961.chatpatches.util.FancyFontNormalizer.normalize(text).trim();
+        // ★ 锁死：简体中文用 terms；其他语言有专属表就用专属表，没有则置空（只走 expand 英文原义，绝不拿中文污染外语）
         Map<String, String> langTable = termsFor(targetLanguage);
-        Map<String, String> valueTable = langTable.isEmpty() ? terms : langTable;
+        boolean isZh = targetLanguage == null || targetLanguage.isBlank() || sameLanguage("简体中文", targetLanguage);
+        Map<String, String> valueTable = isZh ? terms : langTable;
 
         // 路径 1：整句命中
         if (hits(keep, body)) {
             return Match.KEEP;
         }
-        String whole = valueTable.get(hitKey(valueTable, body));
+        // ★ 大写 UK = 英国：不当成 "you okay"（用户反馈过这个歧义）。
+        //   小写 uk / Uk 仍然走 you okay 的术语提示。
+        boolean ukCountry = hasUpperUk(body);
+        String whole = ukCountry ? null : valueTable.get(hitKey(valueTable, body));
         if (whole != null) {
             // ★ 双向表：值可能是「打得好/恭喜/祝贺」这种多说法写法 ——
             //   整句快译只出【第一个】，别把斜杠一起显示出来。
@@ -321,6 +373,9 @@ public final class Glossary {
         List<String> hints = new ArrayList<>();
         for (String token : body.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}/']+")) {
             if (token.isBlank()) {
+                continue;
+            }
+            if ("uk".equals(token) && ukCountry) {
                 continue;
             }
             if (hits(keep, token)) {
@@ -339,7 +394,43 @@ public final class Glossary {
                 hints.add(token + " = " + ex);
             }
         }
+        // 路径 3：多词短语命中（如 Strains of Ascension / Goblets of Giants / White Whistle / Blaze Reap）
+        String lowerBody = body.toLowerCase(Locale.ROOT);
+        Set<String> matchedPhrases = new LinkedHashSet<>();
+        for (Map.Entry<String, String> pe : valueTable.entrySet()) {
+            String pk = pe.getKey();
+            if ((pk.indexOf(' ') >= 0 || pk.indexOf('-') >= 0)
+                    && pe.getValue() != null && !pe.getValue().isBlank()
+                    && containsWholePhrase(lowerBody, pk.toLowerCase(Locale.ROOT))) {
+                hints.add(pk + " = " + pe.getValue());
+                matchedPhrases.add(pk.toLowerCase(Locale.ROOT));
+            }
+        }
+        for (Map.Entry<String, String> pe : expand.entrySet()) {
+            String pk = pe.getKey();
+            String lowPk = pk.toLowerCase(Locale.ROOT);
+            if ((pk.indexOf(' ') >= 0 || pk.indexOf('-') >= 0)
+                    && !matchedPhrases.contains(lowPk)
+                    && pe.getValue() != null && !pe.getValue().isBlank()
+                    && containsWholePhrase(lowerBody, lowPk)) {
+                hints.add(pk + " = " + pe.getValue());
+            }
+        }
         return new Match(null, hints, false);
+    }
+
+    private static boolean containsWholePhrase(String text, String phrase) {
+        int idx = text.indexOf(phrase);
+        while (idx >= 0) {
+            boolean leftOk = idx == 0 || !Character.isLetterOrDigit(text.charAt(idx - 1));
+            int end = idx + phrase.length();
+            boolean rightOk = end >= text.length() || !Character.isLetterOrDigit(text.charAt(end));
+            if (leftOk && rightOk) {
+                return true;
+            }
+            idx = text.indexOf(phrase, idx + 1);
+        }
+        return false;
     }
 
     /**
@@ -589,22 +680,6 @@ public final class Glossary {
      * <p>所以这里<b>只升级"值仍然是旧默认"的那些</b>：
      * 用户只要动过这个值（哪怕改成「好耶」），就一律不碰。
      */
-    public static int upgradeValues() {
-        int n = 0;
-        // gg：原来只有「打得好」，现在把"恭喜"这层意思也写进中文侧
-        if ("打得好".equals(terms.get("gg"))) {
-            terms.put("gg", "打得好/恭喜/祝贺");
-            n++;
-        }
-        for (String k : new String[]{"congrats", "congratz", "congrat", "grats", "gratz", "gz"}) {
-            if ("恭喜".equals(terms.get(k))) {
-                terms.put(k, "恭喜/祝贺/道喜");
-                n++;
-            }
-        }
-        return n;
-    }
-
     /** 按目标语言分组的对照表。 */
     public static Map<String, Map<String, String>> byLanguage() {
         return byLanguage;
@@ -632,10 +707,15 @@ public final class Glossary {
      */
     private static Map<String, Map<String, String>> byLanguage = new LinkedHashMap<>();
 
-    /** 语言名匹配：配置里怎么写都能对上（越南语 / Vietnamese / vi / vi-VN）。 */
+    /** 语言名匹配：优先走语言注册表 {@link Language#find(String)}，再回退别名比较。 */
     static boolean sameLanguage(String tableLang, String wanted) {
         if (tableLang == null || wanted == null) {
             return false;
+        }
+        LanguageRegistry.Lang la = Language.find(tableLang.trim());
+        LanguageRegistry.Lang lb = Language.find(wanted.trim());
+        if (la != null && lb != null) {
+            return la.id.equals(lb.id);
         }
         String a = tableLang.trim().toLowerCase(Locale.ROOT);
         String b = wanted.trim().toLowerCase(Locale.ROOT);
@@ -645,12 +725,10 @@ public final class Glossary {
         if (a.equals(b)) {
             return true;
         }
-        // 越南语 ↔ Vietnamese ↔ vi
         if ((a.startsWith("越南") || a.contains("vietnam") || a.equals("vi") || a.startsWith("vi-"))
                 && (b.startsWith("越南") || b.contains("vietnam") || b.equals("vi") || b.startsWith("vi-"))) {
             return true;
         }
-        // 英文 ↔ English ↔ en
         if ((a.startsWith("英") || a.contains("english") || a.equals("en") || a.startsWith("en-"))
                 && (b.startsWith("英") || b.contains("english") || b.equals("en") || b.startsWith("en-"))) {
             return true;
@@ -682,380 +760,19 @@ public final class Glossary {
         if (table == null || table.isEmpty() || text == null || text.isBlank()) {
             return null;
         }
-        return table.get(hitKey(table, text.trim()));
-    }
-
-    /**
-     * 只补缺失的种子，不覆盖你改过的。返回补入条数。
-     *
-     * <p>public 是为了能单独测：种子的覆盖度就是功能的覆盖度，
-     * 少一条就是某个缩写"入站看不懂、出站也不会用"。
-     */
-    public static int mergeSeeds() {
-        int added = 0;
-        for (Map.Entry<String, String> e : seedTerms().entrySet()) {
-            if (!terms.containsKey(e.getKey()) && !keep.contains(e.getKey())) {
-                terms.put(e.getKey(), e.getValue());
-                added++;
-            }
+        // 大写 UK = 英国，不参与 "you okay" 的整句快译
+        if (hasUpperUk(text)) {
+            return null;
         }
-        for (String s : seedKeep()) {
-            if (!terms.containsKey(s) && keep.add(s)) {
-                added++;
-            }
+        return table.get(hitKey(table, obro1961.chatpatches.util.FancyFontNormalizer.normalize(text).trim()));
+    }
+
+    /** 原文里有没有独立的大写 UK（英国）；小写 uk 不算。 */
+    private static boolean hasUpperUk(String text) {
+        if (text == null) {
+            return false;
         }
-        for (Map.Entry<String, String> e : seedExpand().entrySet()) {
-            if (!expand.containsKey(e.getKey()) && !keep.contains(e.getKey())) {
-                expand.put(e.getKey(), e.getValue());
-                added++;
-            }
-        }
-        // 按语言的对照表：只补缺失的【语言】和缺失的【词】，不覆盖你改过的
-        for (Map.Entry<String, Map<String, String>> lang : seedByLanguage().entrySet()) {
-            Map<String, String> cur = byLanguage.get(lang.getKey());
-            if (cur == null) {
-                byLanguage.put(lang.getKey(), new LinkedHashMap<>(lang.getValue()));
-                added += lang.getValue().size();
-                continue;
-            }
-            for (Map.Entry<String, String> e : lang.getValue().entrySet()) {
-                if (!cur.containsKey(e.getKey())) {
-                    cur.put(e.getKey(), e.getValue());
-                    added++;
-                }
-            }
-        }
-        return added;
-    }
-
-    /**
-     * <b>按目标语言分组的对照表 —— 内置种子</b>。
-     *
-     * <p>目前只有越南语。这些词机翻出来往往能用、但不够"游戏里说话"的味道；
-     * 而且每查一次都要走 API（几百毫秒 + 一次调用）。进表之后整句零成本。
-     *
-     * <p>⚠️ <b>越南语这部分建议让越南玩家过一遍</b> ——
-     * 我是按常用说法写的，日常够用，但俚语/语气未必和 MIA 社区一致。
-     * 改 {@code glossary.json} 的 {@code byLanguage} 段即可，改完重启生效。
-     */
-    private static Map<String, Map<String, String>> seedByLanguage() {
-        Map<String, Map<String, String>> all = new LinkedHashMap<>();
-
-        Map<String, String> vi = new LinkedHashMap<>();
-        // ★ 覆盖【全部】74 个种子键 —— 漏一个就会被 mergeSeeds 回填成中文 ✗
-        //   （合并只补缺失的键，从不覆盖）。这就是为什么要一条条对齐全。
-        // 礼貌 / 常用
-        vi.put("wb", "Chào mừng trở lại");
-        vi.put("ty", "cảm ơn");
-        vi.put("thx", "cảm ơn");
-        vi.put("tysm", "cảm ơn rất nhiều");
-        vi.put("yw", "không có gì");
-        vi.put("np", "không sao đâu");
-        vi.put("sry", "xin lỗi");
-        vi.put("mb", "lỗi của tôi");
-        vi.put("alr", "được rồi");
-        // 恭喜一族
-        vi.put("gg", "chúc mừng");
-        vi.put("congrats", "chúc mừng");
-        vi.put("congratz", "chúc mừng");
-        vi.put("congrat", "chúc mừng");
-        vi.put("grats", "chúc mừng");
-        vi.put("gratz", "chúc mừng");
-        vi.put("gz", "chúc mừng");
-        // 游戏
-        vi.put("gj", "làm tốt lắm");
-        vi.put("nc", "hay đấy");
-        vi.put("ez", "dễ thôi");
-        vi.put("pog", "đỉnh thật");
-        vi.put("rip", "chia buồn");
-        vi.put("wp", "chơi hay lắm");
-        vi.put("nt", "suýt nữa thì được");
-        vi.put("op", "quá mạnh");
-        // 笑
-        vi.put("hehe", "hehe");
-        vi.put("haha", "haha");
-        vi.put("lol", "haha");
-        vi.put("lolol", "hahaha");
-        vi.put("lololol", "hahahaha");
-        vi.put("lmao", "cười chết mất");
-        vi.put("lmfao", "cười không thở nổi");
-        vi.put("rofl", "cười lăn lộn");
-        // 状态 / 请求
-        vi.put("brb", "quay lại ngay");
-        vi.put("afk", "đang AFK");
-        vi.put("gn", "ngủ ngon");
-        vi.put("gm", "chào buổi sáng");
-        vi.put("cya", "hẹn gặp lại");
-        vi.put("gtg", "tôi phải đi rồi");
-        vi.put("omw", "đang tới");
-        vi.put("ily", "yêu bạn");
-        vi.put("sup", "đang làm gì thế");
-        vi.put("omg", "trời ơi");
-        vi.put("bruh", "bro");
-        vi.put("pls", "làm ơn");
-        vi.put("lmk", "cho tôi biết");
-        vi.put("wdym", "ý bạn là gì");
-        vi.put("wym", "ý bạn là gì");
-        vi.put("idc", "không quan tâm");
-        vi.put("ikr", "đúng vậy");
-        vi.put("ngl", "nói thật");
-        vi.put("fr", "thật đấy");
-        vi.put("rq", "ngay bây giờ");
-        vi.put("asap", "càng sớm càng tốt");
-        vi.put("imo", "theo tôi nghĩ");
-        vi.put("tbh", "nói thật thì");
-        vi.put("btw", "tiện thể");
-        vi.put("idk", "không biết");
-        vi.put("nvm", "thôi bỏ đi");
-        vi.put("rn", "bây giờ");
-        vi.put("ig", "tôi đoán");
-        // 交易 / 组队
-        vi.put("wts", "cần bán");
-        vi.put("wtb", "cần mua");
-        vi.put("lf", "tìm");
-        vi.put("lfm", "tìm người chơi cùng");
-        vi.put("lfp", "tìm người vào nhóm");
-        // 动作 / 表情
-        vi.put("o/", "vẫy tay chào");
-        vi.put("o7", "chào kiểu nghiêm");
-        // MIA 专用
-        vi.put("l1", "tầng 1");
-        vi.put("l2", "tầng 2");
-        vi.put("l3", "tầng 3");
-        vi.put("gondola", "lồng treo");
-        vi.put("gondolas", "lồng treo");
-        vi.put("nailong", "Nailong");
-        vi.put("liyu", "cá chép");
-        all.put("越南语", vi);
-
-        return all;
-    }
-
-    // ---------------- 种子 ----------------
-
-    private static Map<String, String> seedTerms() {
-        Map<String, String> m = new LinkedHashMap<>();
-        // 礼貌 / 常用
-        m.put("wb", "欢迎回来");
-        m.put("ty", "谢谢");
-        m.put("thx", "谢谢");
-        m.put("tysm", "非常感谢");
-        m.put("yw", "不客气");
-        m.put("np", "没问题");
-        m.put("sry", "抱歉");
-        m.put("mb", "我的错");
-        m.put("alr", "好的");   // 用户给的：alr = alright（表里一加，入站提示 + 朗读展开都跟着生效）
-        // 游戏
-        m.put("gg", "打得好/恭喜/祝贺");
-        m.put("gj", "干得好");
-        m.put("nc", "不错");
-        // 恭喜一族 —— MIA 里大量出现（拿到遗物 / 升层 / 开图）。
-        // 实测证据：某次「Lysawen 拿到 Grade IV 遗物」之后紧跟着 FuSH_233 发的就是 g / gg。
-        // 中文侧把「恭喜 / 祝贺 / 道喜」都写上 —— 用户打哪个都能反查出缩写。
-        m.put("congrats", "恭喜/祝贺/道喜");
-        m.put("congratz", "恭喜/祝贺/道喜");
-        m.put("congrat", "恭喜/祝贺/道喜");
-        m.put("grats", "恭喜/祝贺/道喜");
-        m.put("gratz", "恭喜/祝贺/道喜");
-        m.put("gz", "恭喜/祝贺/道喜");
-        m.put("ez", "轻松拿下");
-        m.put("pog", "太强了");
-        m.put("rip", "节哀");
-        // 笑：强度用「哈」的字数分档
-        // lol 和 lmao 的唯一区别是强度，所以译法必须拉开档次，不能都写成「哈哈」
-        m.put("hehe", "嘿嘿");
-        m.put("haha", "哈哈");
-        m.put("lol", "哈哈");
-        // lolol 是 l/o 交替，没有连续相同字符，叠词归一化碰不到，必须单独收词条
-        m.put("lolol", "哈哈哈哈哈");
-        m.put("lololol", "哈哈哈哈哈");
-        m.put("lmao", "笑死");
-        m.put("lmfao", "笑不活了");
-        m.put("rofl", "笑到打滚");
-        m.put("brb", "马上回来");
-        m.put("afk", "挂机中");
-        m.put("o/", "挥手打招呼");
-        m.put("o7", "敬礼");
-        // 打招呼：整句快译（零成本）。
-        // 实测有人只发 gn —— 不收录的话每次都要调一次 API 才出一个「晚安」，白花钱还慢。
-        // 判据：**这些缩写本身能独立成一句**。像 gonna / cuz / dont 这种语法词就不收。
-        m.put("gn", "晚安");
-        m.put("gm", "早上好");
-        m.put("cya", "再见");
-        m.put("gtg", "我得走了");
-        m.put("omw", "在路上");
-        m.put("ily", "爱你");
-        m.put("wp", "打得好");
-        m.put("nt", "差一点");
-        m.put("sup", "在干嘛");
-        m.put("omg", "天啊");
-        m.put("bruh", "兄弟");
-        m.put("pls", "求你了");
-        m.put("lmk", "告诉我");
-        m.put("wdym", "什么意思");
-        m.put("wym", "什么意思");
-        m.put("idc", "不在乎");
-        m.put("ikr", "就是说");
-        m.put("ngl", "说实话");
-        m.put("fr", "真的");
-        m.put("rq", "马上");
-        m.put("asap", "尽快");
-        // 交易
-        m.put("wts", "要卖");
-        m.put("wtb", "要买");
-        m.put("lf", "找");
-        m.put("lfm", "找人组队");
-        m.put("lfp", "找人进队");
-        // 缩写
-        m.put("imo", "我觉得");
-        m.put("tbh", "说实话");
-        m.put("btw", "顺便说");
-        m.put("idk", "不知道");
-        m.put("nvm", "算了");
-        m.put("rn", "现在");
-        m.put("ig", "我猜");
-        m.put("op", "太强了");
-        // MIA 相关
-        m.put("l1", "第一层");
-        m.put("l2", "第二层");
-        m.put("l3", "第三层");
-        // MIA 的设施名 —— 用户给的：gondola 是深渊里的吊笼（上下层坐的那个）
-        // 这类词机翻会翻成"威尼斯小船"✗，必须进表。
-        m.put("gondola", "吊笼");
-        m.put("gondolas", "吊笼");
-        m.put("nailong", "奶龙");
-        m.put("liyu", "鲤鱼");
-        return m;
-    }
-
-    /**
-     * <b>英→英 展开表的内置种子</b> —— 外服聊天里最常见的口语缩写。
-     *
-     * <p>两个方向都用它：入站当术语提示（让模型看懂缩写再翻），
-     * 出站当"该用哪些简写"的清单（让模型写出口语，而不是教科书英文）。
-     *
-     * <p>你可以在 {@code config/chatpatches/glossary.json} 的 {@code expand} 段里随意增删 ——
-     * 这里只负责<b>补缺失的</b>，不会覆盖你改过的。
-     */
-    private static Map<String, String> seedExpand() {
-        Map<String, String> m = new LinkedHashMap<>();
-        // 人称 / 所有格
-        m.put("u", "you");
-        m.put("ur", "your");
-        m.put("urs", "yours");
-        m.put("alr", "alright");   // 用户给的：alr = alright
-        m.put("im", "I am");
-        m.put("ive", "I have");
-        m.put("dont", "do not");
-        m.put("cant", "cannot");
-        m.put("wont", "will not");
-        m.put("doesnt", "does not");
-        m.put("didnt", "did not");
-        // 请求 / 询问
-        m.put("lmk", "let me know");
-        m.put("lemme", "let me");
-        m.put("gimme", "give me");
-        m.put("pls", "please");
-        m.put("wdym", "what do you mean");
-        m.put("wym", "what do you mean");
-        m.put("sup", "what's up");
-        m.put("idk", "I don't know");
-        m.put("idc", "I don't care");
-        m.put("ikr", "I know, right");
-        m.put("ig", "I guess");
-        m.put("nvm", "never mind");
-        // 交易 / 组队
-        m.put("lf", "looking for");
-        m.put("lfm", "looking for more");
-        m.put("lfp", "looking for party");
-        m.put("wts", "want to sell");
-        m.put("wtb", "want to buy");
-        // 语气 / 态度
-        m.put("ngl", "not gonna lie");
-        m.put("tbh", "to be honest");
-        m.put("imo", "in my opinion");
-        m.put("btw", "by the way");
-        m.put("fr", "for real");
-        m.put("smh", "shaking my head");
-        m.put("bruh", "bro");
-        m.put("omg", "oh my god");
-        // 时间
-        m.put("rn", "right now");
-        m.put("rq", "real quick");
-        m.put("asap", "as soon as possible");
-        m.put("omw", "on my way");
-        // 口语连读
-        m.put("gonna", "going to");
-        m.put("wanna", "want to");
-        m.put("gotta", "got to");
-        m.put("kinda", "kind of");
-        m.put("sorta", "sort of");
-        m.put("cuz", "because");
-        m.put("bc", "because");
-        // 寒暄 / 礼貌
-        m.put("ty", "thank you");
-        m.put("thx", "thanks");
-        m.put("tysm", "thank you so much");
-        m.put("yw", "you're welcome");
-        m.put("np", "no problem");
-        m.put("sry", "sorry");
-        m.put("mb", "my bad");
-        m.put("wb", "welcome back");
-        m.put("gn", "good night");
-        m.put("gm", "good morning");
-        m.put("cya", "see you");
-        m.put("gtg", "got to go");
-        m.put("brb", "be right back");
-        m.put("afk", "away from keyboard");
-        m.put("ily", "I love you");
-        // 游戏
-        m.put("gg", "good game / congrats");
-        m.put("gj", "good job");
-        m.put("nc", "nice");
-        m.put("congrats", "congratulations");
-        m.put("congratz", "congratulations");
-        m.put("congrat", "congratulations");
-        m.put("grats", "congratulations");
-        m.put("gratz", "congratulations");
-        m.put("gz", "congratulations");
-        m.put("ez", "easy");
-        m.put("op", "overpowered");
-        m.put("rip", "rest in peace");
-        m.put("wp", "well played");
-        m.put("nt", "nice try");
-        m.put("lol", "laughing out loud");
-        m.put("lmao", "laughing my ass off");
-        m.put("lmfao", "laughing my fucking ass off");
-        m.put("rofl", "rolling on the floor laughing");
-        // MIA 层级（出站让模型写 l1/l2/l3，入站也看得懂）
-        m.put("l1", "layer 1");
-        m.put("l2", "layer 2");
-        m.put("l3", "layer 3");
-        return m;
-    }
-
-    private static Set<String> seedKeep() {        Set<String> s = new LinkedHashSet<>();
-        s.add("awa");
-        s.add("qwq");
-        s.add("quq");
-        s.add("qaq");
-        s.add("qeq");
-        s.add("qoq");
-        s.add("ovo");
-        s.add("uwu");
-        s.add("uvu");
-        s.add("0w0");
-        s.add("0v0");
-        s.add("tvt");
-        s.add("t_t");
-        s.add("o_o");
-        s.add("orz");
-        s.add("otz");
-        s.add("otl");
-        s.add("233");
-        s.add("ww");
-        s.add("www");
-        s.add("xd");
-        return s;
+        String s = text.trim();
+        return s.equals("UK") || s.matches(".*\\bUK\\b.*");
     }
 }

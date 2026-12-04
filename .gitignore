@@ -31,3 +31,5 @@ config/
 *.local.json
 .env
 !*.env.example
+# 本地构建脚本（含本机 JDK 路径，不进仓库）
+build-local.bat

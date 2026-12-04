@@ -506,35 +506,10 @@ public class ContextMenu implements GuiEventListener {
 				*///?}
 				return Optional.empty();
 			}, Style.EMPTY));
-		// ---- 头像 ----：玩家消息用皮肤；非玩家（Discord 转播等）用命名牌图标
-		// 名字来源：① 消息自带 GameProfile ② 从正文抠（服务器/转播消息常见）
-		String senderName = null;
-		if( !NIL_SENDER.equals(messageSender) ) {
-			senderName = messageSender./*? if >=1.21.9 {*/name/*?} else {*//*getName*//*?}*/();
-		}
-		if(senderName == null || senderName.isBlank()) {
-			String rawBody = obro1961.chatpatches.pipeline.ChatStudyPipeline.stripTimestamp(
-				obro1961.chatpatches.pipeline.ChatStudyPipeline.plain(text.getString()));
-			int rawCut = rawBody.indexOf('\n');
-			if(rawCut >= 0) {
-				rawBody = rawBody.substring(0, rawCut);
-			}
-			var rawParsed = obro1961.chatpatches.pipeline.ChatStudyPipeline.parse(null, rawBody);
-			senderName = rawParsed.speaker() == null ? null : rawParsed.speaker().trim();
-		}
-		Object avatarIcon = Items.NAME_TAG;
-		if( !NIL_SENDER.equals(messageSender) ) {
-			var senderId = messageSender./*? if >=1.21.9 {*/id/*?} else {*//*getId*//*?}*/();
-			if(mc().getConnection() != null && mc().getConnection().getPlayerInfo(senderId) instanceof PlayerInfo info) {
-				avatarIcon = info./*? if >=1.20.2 {*/getSkin/*?} else {*//*getSkinLocation*//*?}*/();
-			}
-		}
-		if(Items.NAME_TAG.equals(avatarIcon) && senderName != null && !senderName.isBlank() && mc().getConnection() != null) {
-			Object byName = skinByName(senderName);
-			if(byName != null) {
-				avatarIcon = byName;
-			}
-		}
+		// ---- 头像与真实玩家 ID ----：统一委托 SenderResolver 解析（UUID -> ClickEvent -> 文本/Tab 反查）
+		var resolved = obro1961.chatpatches.util.SenderResolver.resolve(text, messageSender);
+		String senderName = resolved.realName();
+		Object avatarIcon = resolved.avatarIcon();
 
 
 
@@ -574,24 +549,10 @@ public class ContextMenu implements GuiEventListener {
 			);
 
 		// ---- 3. 回复 ▸（@名字 / /msg 名字）----
-		// 名字：优先用上面解析出的发送者；拿不到（MIA 的 system / Discord 转播）就从正文抠。
-		// 图标沿用同一份 avatarIcon：玩家=皮肤，非玩家=命名牌。
-		String replyName = senderName;
-		Object replyIcon = avatarIcon;
-		if(replyName == null || replyName.isBlank()) {
-			String body = obro1961.chatpatches.pipeline.ChatStudyPipeline.stripTimestamp(
-				obro1961.chatpatches.pipeline.ChatStudyPipeline.plain(text.getString()));
-			int cut = body.indexOf('\n');
-			if(cut >= 0) {
-				body = body.substring(0, cut);
-			}
-			var parsed = obro1961.chatpatches.pipeline.ChatStudyPipeline.parse(null, body);
-			replyName = parsed.speaker() == null ? null : parsed.speaker().trim();
-		}
-		if(replyName != null && !replyName.isBlank()) {
-			final String who = replyName;
+		if(senderName != null && !senderName.isBlank()) {
+			final String who = senderName;
 			// 私聊在前、@ 在后；一级默认 = 私聊（DM）
-			registerProxyButton(MENU_REPLY, DM, replyIcon);
+			registerProxyButton(MENU_REPLY, DM, avatarIcon);
 				registerHoverActionButton(DM, me -> screen.input.setValue(TextUtil.fillVars(config.contextReplyFormat, who)));
 				registerHoverActionButton(PING, me -> screen.input.setValue("@" + who + " "));
 		}
@@ -1151,18 +1112,5 @@ public class ContextMenu implements GuiEventListener {
 		}
 	}
 
-	/** 按玩家名字在在线列表里找皮肤；找不到返回 null（调用方回退命名牌）。 */
-	private Object skinByName(String name) {
-		if(name == null || name.isBlank() || mc().level == null) {
-			return null;
-		}
-		for(var pl : mc().level.players()) {
-			if(pl.getGameProfile()./*? if >=1.21.9 {*/name/*?} else {*//*getName*//*?}*/().equalsIgnoreCase(name.trim())) {
-				if(mc().getConnection() != null && mc().getConnection().getPlayerInfo(pl.getUUID()) instanceof PlayerInfo info) {
-					return info./*? if >=1.20.2 {*/getSkin/*?} else {*//*getSkinLocation*//*?}*/();
-				}
-			}
-		}
-		return null;
-	}
+
 }

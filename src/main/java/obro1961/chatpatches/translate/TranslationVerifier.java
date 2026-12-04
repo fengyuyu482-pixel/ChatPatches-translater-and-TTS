@@ -57,12 +57,13 @@ public final class TranslationVerifier {
         }
     }
 
-    /** 自我解释的典型开头。 */
+    /** 自我解释的典型开头（避免误杀正常句子里的 "the translation mod" / "in English"）。 */
     private static final Pattern META = Pattern.compile(
-            "(?i)(意思是|翻译为|译为|以下是|下面是|这意味着|"
-                    + "here is|here's|the translation|translation:|"
-                    + "this means|in english|in chinese|"
-                    + "抱歉|对不起.*无法|as an ai)");
+            "(?i)(?:^(?:意思是|翻译为|译为|以下是|下面是|这意味着|"
+                    + "here is\\b|here's\\b|this means\\b|"
+                    + "the translation\\s+(?:is|of)\\b|"
+                    + "(?:in english|in chinese)\\s*[:：,])"
+                    + "|\\btranslation\\s*[:：]|(?:抱歉|对不起).*(?:无法|不能|没法|作为\\s*AI)|\\bas an ai\\b)");
 
     /**
      * 校验一条译文。
@@ -178,9 +179,9 @@ public final class TranslationVerifier {
             return ScriptDetector.profile(t).han();
         }
         if ("Latin".equalsIgnoreCase(script)) {
-            // 拉丁语言：不能全是汉字/假名/谚文/西里尔
+            // 拉丁语言：不能混入汉字/假名/谚文/西里尔（避免把中英混杂的半成品译文放过去）
             ScriptDetector.Profile p = ScriptDetector.profile(t);
-            return !(p.han() || p.kana() || p.hangul() || p.cyrillic()) || p.latin();
+            return !(p.han() || p.kana() || p.hangul() || p.cyrillic());
         }
         if ("Cyrillic".equalsIgnoreCase(script)) {
             return ScriptDetector.profile(t).cyrillic() || ScriptDetector.profile(t).latin();
@@ -191,6 +192,21 @@ public final class TranslationVerifier {
         }
         if ("kor".equalsIgnoreCase(script)) {
             return ScriptDetector.profile(t).hangul();
+        }
+        if ("Arabic".equalsIgnoreCase(script)) {
+            return ScriptDetector.hasArabic(t);
+        }
+        if ("Hebrew".equalsIgnoreCase(script)) {
+            return ScriptDetector.hasHebrew(t);
+        }
+        if ("Devanagari".equalsIgnoreCase(script)) {
+            return ScriptDetector.hasDevanagari(t);
+        }
+        if ("Thai".equalsIgnoreCase(script) || "tha".equalsIgnoreCase(script)) {
+            return ScriptDetector.hasThai(t);
+        }
+        if ("Greek".equalsIgnoreCase(script) || "ell".equalsIgnoreCase(script)) {
+            return ScriptDetector.hasGreek(t);
         }
         // 其它 script：不做限制（数据少，误判代价大）
         return true;

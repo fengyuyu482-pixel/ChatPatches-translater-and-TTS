@@ -133,10 +133,9 @@ public final class ScriptDetector {
      * <p>认不出来的目标语言一律返回 false —— 宁可多翻一次，也别该翻的不翻。
      */
     public static boolean isTargetLanguage(String text, String targetLanguage) {
-        if (text == null || text.isBlank() || targetLanguage == null) {
+        if (text == null || text.isBlank() || targetLanguage == null || targetLanguage.isBlank()) {
             return false;
         }
-        String t = targetLanguage.toLowerCase(Locale.ROOT);
         Profile p = profile(text);
         boolean han = p.han();
         boolean kana = p.kana();
@@ -144,40 +143,73 @@ public final class ScriptDetector {
         boolean cyrillic = p.cyrillic();
         boolean latin = p.latin();
 
+        LanguageRegistry.Lang entry = Language.find(targetLanguage);
+        if (entry != null) {
+            String id = entry.id == null ? "" : entry.id;
+            if ("cmn".equals(id)) {
+                return han && !kana && !hangul;
+            }
+            if ("vie".equals(id)) {
+                return isVietnamese(text);
+            }
+            if ("spa".equals(id)) {
+                return !isVietnamese(text) && (hasSpanishMarks(text) || looksLike(text, ES_WORDS));
+            }
+            if ("fra".equals(id)) {
+                return !isVietnamese(text) && (hasFrenchMarks(text) || looksLike(text, FR_WORDS));
+            }
+            if ("eng".equals(id)) {
+                return latin && !isVietnamese(text) && !hasSpanishMarks(text) && !hasFrenchMarks(text)
+                        && !han && !kana && !hangul && !cyrillic;
+            }
+            // 其他拉丁语系（德/葡/意/土/波/印尼等）：有本语种专属变音符号，或命中高频功能词才算，避免把英文误判成目标语
+            if ("Latin".equalsIgnoreCase(entry.script)) {
+                return !isVietnamese(text) && matchesLatinTarget(text, id);
+            }
+            // 非拉丁语系（日/韩/俄/阿/印地/泰米尔/泰/希伯来/希腊等）：直接按注册表 script 判
+            return matchesScript(text, entry);
+        }
+
+        // 兜底：注册表未加载或自定义写法
+        String t = targetLanguage.toLowerCase(Locale.ROOT);
         if (t.contains("中文") || t.contains("chinese") || t.startsWith("zh")) {
             return han && !kana && !hangul;
         }
-        // ★ 西/法必须在 English 之前判：它们也是拉丁字母，否则 "hola qué tal" 会被当成"已经是英文"。
-        if (t.contains("西班牙") || t.contains("西语") || t.contains("spanish") || t.startsWith("es")
-                || t.contains("español") || t.contains("espanol")) {
-            return !isVietnamese(text) && (hasSpanishMarks(text) || looksLike(text, ES_WORDS));
-        }
-        if (t.contains("法语") || t.contains("法文") || t.contains("french") || t.startsWith("fr")
-                || t.contains("français") || t.contains("francais")) {
-            return !isVietnamese(text) && (hasFrenchMarks(text) || looksLike(text, FR_WORDS));
-        }
         if (t.contains("english") || t.contains("英文") || t.startsWith("en")) {
-            // ★ 必须排除越南语：越南语也是拉丁字母，{@code latin} 对它为 true ✗ ——
-            //   不排除的话 "cảm ơn" 会被判成"已经是英文"，于是越南语的值会被英文目标误用。
             return latin && !isVietnamese(text) && !han && !kana && !hangul && !cyrillic;
-        }
-        if (t.contains("日本語") || t.contains("日文") || t.contains("japanese") || t.startsWith("ja")) {
-            return kana;
-        }
-        if (t.contains("한국") || t.contains("korean") || t.startsWith("ko")) {
-            return hangul;
-        }
-        if (t.contains("рус") || t.contains("russian") || t.contains("俄语") || t.contains("俄文") || t.startsWith("ru")) {
-            return cyrillic;
-        }
-        if (t.contains("越南") || t.contains("vietnam") || t.startsWith("vi")) {
-            // ★ 越南语必须【单独】认 —— 它是拉丁字母，上面那条 English 分支会把
-            //   "cảm ơn" 也判成英文 ✗（latin=true、没有汉字假名韩文西里尔）。
-            //   所以这条要放在前面（见下面 isVietnamese 的说明）。
-            return isVietnamese(text);
         }
         return false;
     }
+
+    private static boolean matchesLatinTarget(String text, String id) {
+        return switch (id) {
+            case "deu" -> hasAnyChar(text, "äöüßÄÖÜ") || looksLike(text, DE_WORDS);
+            case "por" -> hasAnyChar(text, "ãõçÃÕÇáéíóúâêôàÁÉÍÓÚÂÊÔÀ") || looksLike(text, PT_WORDS);
+            case "ita" -> hasAnyChar(text, "àèéìòùÀÈÉÌÒÙ") || looksLike(text, IT_WORDS);
+            case "tur" -> hasAnyChar(text, "çğıİöşüÇĞÖŞÜ");
+            case "pol" -> hasAnyChar(text, "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ");
+            case "ind" -> looksLike(text, ID_WORDS);
+            default -> false;
+        };
+    }
+
+    private static boolean hasAnyChar(String text, String chars) {
+        for (int i = 0; i < text.length(); i++) {
+            if (chars.indexOf(text.charAt(i)) >= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final java.util.Set<String> DE_WORDS = java.util.Set.of(
+            "ich", "du", "wir", "ihr", "und", "ist", "sind", "das", "der", "die", "ein", "eine", "nicht", "hallo", "danke");
+    private static final java.util.Set<String> PT_WORDS = java.util.Set.of(
+            "eu", "tu", "nós", "você", "que", "não", "sim", "como", "para", "com", "estamos", "olá", "obrigado");
+    private static final java.util.Set<String> IT_WORDS = java.util.Set.of(
+            "ciao", "grazie", "che", "non", "sono", "siamo", "stiamo", "con", "per", "una", "come");
+    private static final java.util.Set<String> ID_WORDS = java.util.Set.of(
+            "halo", "kami", "kita", "saya", "aku", "kamu", "yang", "dan", "ini", "itu", "sedang", "tidak", "terima", "kasih");
 
     /**
      * 这段文本是不是越南语 —— 靠它的<b>专属</b>字符认，不靠"是不是拉丁字母"。
@@ -331,7 +363,7 @@ public final class ScriptDetector {
             return false;
         }
         String lang = language.trim().toLowerCase(Locale.ROOT);
-        if (lang.equals("auto")) {
+        if (lang.equals("auto") || "自动检测".equals(lang)) {
             // 老的启发式（显式选 auto 才走这里）。
             // ★ 两个越南语判据【都要】—— 它们覆盖的码位不重叠：
             //     isVietnamese              U+1EA0–1EFF 等（越南语声调区，如 ủ U+1EE7）
@@ -488,7 +520,7 @@ public final class ScriptDetector {
         return n;
     }
 
-    private static boolean hasArabic(String s) {
+    static boolean hasArabic(String s) {
         for (int i = 0; i < s.length(); ) {
             int cp = s.codePointAt(i);
             if (cp >= 0x0600 && cp <= 0x06FF) {
@@ -499,7 +531,7 @@ public final class ScriptDetector {
         return false;
     }
 
-    private static boolean hasHebrew(String s) {
+    static boolean hasHebrew(String s) {
         for (int i = 0; i < s.length(); ) {
             int cp = s.codePointAt(i);
             if (cp >= 0x0590 && cp <= 0x05FF) {
@@ -510,7 +542,7 @@ public final class ScriptDetector {
         return false;
     }
 
-    private static boolean hasDevanagari(String s) {
+    static boolean hasDevanagari(String s) {
         for (int i = 0; i < s.length(); ) {
             int cp = s.codePointAt(i);
             if (cp >= 0x0900 && cp <= 0x097F) {
@@ -521,7 +553,7 @@ public final class ScriptDetector {
         return false;
     }
 
-    private static boolean hasThai(String s) {
+    static boolean hasThai(String s) {
         for (int i = 0; i < s.length(); ) {
             int cp = s.codePointAt(i);
             if (cp >= 0x0E00 && cp <= 0x0E7F) {
@@ -532,7 +564,7 @@ public final class ScriptDetector {
         return false;
     }
 
-    private static boolean hasGreek(String s) {
+    static boolean hasGreek(String s) {
         for (int i = 0; i < s.length(); ) {
             int cp = s.codePointAt(i);
             if (cp >= 0x0370 && cp <= 0x03FF) {

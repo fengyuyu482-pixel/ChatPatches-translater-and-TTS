@@ -52,11 +52,15 @@ public final class ConfigStore {
         }
         migrate("1-translate.json", "translate.json");
         translate = load("1-translate.json", TranslateConfig.class, ConfigStore::defaultTranslate);
+        // ★ 必须在 load 之后、任何 autoDetectLocal 之前：只有这里才知道
+        //   "磁盘上原本有没有 enabled 这个键"（load 之后第一次 save 就会把它写上去）
+        scanEnabledDecided("1-translate.json");
         migrateTranslate(translate);
         assignSlots(translate);   // ★ 分配稳定槽位号 + 把 activeProvider/outgoingProvider 从"名字"迁到槽位 ✓
         Language.setCustom(translate.languages);   // M6：用户自定义语言别名
         migrate("2-readaloud.json", "readAloud.json");
         readAloud = load("2-readaloud.json", ReadAloudConfig.class, ConfigStore::defaultReadAloud);
+        scanEnabledDecided("2-readaloud.json");
         migrateReadAloudDefaults();
         assignSlots(readAloud);   // ★ 朗读侧也发号 ✓（翻译/朗读两边同一套身份规则 ✓）
         // ★ 5-record.json（D5 五份的最后一份）：之前一直缺，灌回条数写死在 ChatPatches 里。
@@ -514,6 +518,48 @@ public final class ConfigStore {
         if (changed) {
             saveTranslate();
         }
+        ensureFreeProviders(cfg);
+    }
+
+    /** 自动补齐 Google GTX 与 Microsoft Edge 免费源（仅在老配置缺失时补一次）。 */
+    private static void ensureFreeProviders(TranslateConfig cfg) {
+        if (cfg == null || cfg.providers == null) {
+            return;
+        }
+        boolean hasGoogle = false;
+        boolean hasEdge = false;
+        for (ApiProvider p : cfg.providers) {
+            if (p == null) continue;
+            String key = ((p.name == null ? "" : p.name) + " " + (p.endpoint == null ? "" : p.endpoint) + " " + (p.baseUrl == null ? "" : p.baseUrl)).toLowerCase(java.util.Locale.ROOT);
+            if (key.contains("google")) hasGoogle = true;
+            if (key.contains("edge")) hasEdge = true;
+        }
+        boolean added = false;
+        if (!hasGoogle) {
+            ApiProvider google = new ApiProvider();
+            google.name = "google";
+            google.title = "免费：Google 翻译";
+            google.endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl={source}&tl={target}&dt=t&q={text}";
+            google.slot = ++cfg.nextSlot;
+            google.enabled = true;
+            cfg.providers.add(google);
+            added = true;
+        }
+        if (!hasEdge) {
+            ApiProvider edge = new ApiProvider();
+            edge.name = "edge";
+            edge.title = "免费：Microsoft Edge";
+            edge.type = "edge";
+            edge.baseUrl = "https://api-edge.cognitive.microsofttranslator.com";
+            edge.slot = ++cfg.nextSlot;
+            edge.enabled = true;
+            cfg.providers.add(edge);
+            added = true;
+        }
+        if (added) {
+            saveTranslate();
+            ChatPatches.LOGGER.info("[chatpatch] 已补齐免费翻译源（Google / Edge）");
+        }
     }
 
     /** 给翻译层用。 */
@@ -745,6 +791,23 @@ public final class ConfigStore {
             ChatPatches.LOGGER.warn("[chatpatch] 生成 {} 失败（继续读旧文件）: {}", file, e.toString());
         }
     }
+    /**
+     * 读一份配置。<b>读失败（文件损坏/格式不对）时只在本进程用默认值，绝不写盘覆盖。</b>
+     *
+     * <p>★ 这一点是踩出来的（2026-11-23 复盘丢 key 事故）：原来这里解析失败就
+     * {@code save(file, defaults)} 把默认配置写回磁盘，<b>用户的文件被就地冲掉</b>。
+     * 而 {@code apiKey} 这类东西没有任何副本 —— 一次坏 JSON、一次手抖少个逗号，
+     * 就能让配好的 key 永久消失，且当时只留下一行 warn，事后无从追查。
+     *
+     * <p>现在改成：
+     * <ol>
+     *   <li>原文件<b>先备份</b>成 {@code <名字>.broken-<时间戳>}（用户的原文仍在磁盘上，可人工抢救）</li>
+     *   <li>本进程用默认值继续跑（功能不至于瘫）</li>
+     *   <li><b>不覆盖</b>原文件 —— 用户把 JSON 改好重启即可，改好之前他的内容一个字节没动</li>
+     * </ol>
+     *
+     * <p>只有"文件本来就不存在"（全新安装）才写一份默认配置。
+     */
     private static <T> T load(String file, Class<T> type, java.util.function.Supplier<T> defaults) {
         Path p = dir.resolve(file);
         if (Files.isRegularFile(p)) {
@@ -753,23 +816,237 @@ public final class ConfigStore {
                 if (v != null) {
                     return v;
                 }
+                ChatPatches.LOGGER.warn("[chatpatch] 配置 {} 内容为空（null），本次用默认值", file);
             } catch (Exception e) {
-                ChatPatches.LOGGER.warn("[chatpatch] 读配置 {} 失败，改用默认值: {}", file, e.toString());
+                backupBroken(p);
+                ChatPatches.LOGGER.warn("[chatpatch] 读配置 {} 失败，本次先用默认值，"
+                        + "【没有覆盖你的文件】（把 JSON 改好再重启即可）: {}", file, e.toString());
+                return defaults.get();
             }
+            return defaults.get();
         }
+        // 全新安装：文件不存在 → 写一份默认配置
         T v = defaults.get();
         save(file, v);
         return v;
     }
+
+    /** 把解析失败的原文件另存一份，供人工抢救（绝不删、绝不覆盖原文件）。 */
+    private static void backupBroken(Path p) {
+        try {
+            String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date());
+            Path bak = p.resolveSibling(p.getFileName() + ".broken-" + stamp);
+            Files.copy(p, bak);
+            ChatPatches.LOGGER.warn("[chatpatch] 已备份损坏的配置到 {}（原文件保持不动）", bak);
+        } catch (Exception e) {
+            ChatPatches.LOGGER.warn("[chatpatch] 备份损坏配置失败（继续）: {}", e.toString());
+        }
+    }
+
+    // ==================== 「用户关掉的不要自动打开」支持 ====================
+    //
+    // ★ 为什么需要（2026-11-23 修）：菜单打开时会探测本机端口并 autoDetectLocal，
+    //   原来它无条件把 enabled 改成 true —— 于是"我关了混元，下次开菜单又自己打开了"。
+    //   判据只能是【磁盘上有没有 enabled 这个键】：
+    //     · 没有 → 全新条目 / 老配置，属于"还没表态" → 允许自动启用 ✓
+    //     · 有   → 用户表过态（哪怕值是 false）→ 一律不许改 ✓
+    //   这里只记录"哪些 [文件, 槽位] 是有这个键的"，不改任何配置内容。
+
+    /** 磁盘上明确写过 enabled 的条目，键 = "文件名#槽位"。 */
+    private static final java.util.Set<String> ENABLED_DECIDED = new java.util.HashSet<>();
+
+    private static String decidedKey(String file, ApiProvider p) {
+        int slot = p == null ? 0 : p.slot;
+        if (slot > 0) {
+            return file + "#" + slot;
+        }
+        // 没槽位的老条目退化成按名字（跟 matchSlot 同一套兜底）
+        return file + "#name:" + (p == null || p.name == null ? "" : p.name);
+    }
+
+    /** 这个条目在磁盘上是否已经明确写过 {@code enabled}（= 用户表过态）。 */
+    public static boolean isEnabledDecided(ApiProvider p) {
+        if (p == null) {
+            return false;
+        }
+        return ENABLED_DECIDED.contains(decidedKey("1-translate.json", p))
+                || ENABLED_DECIDED.contains(decidedKey("2-readaloud.json", p));
+    }
+
+    /** 标记为"已表态"，本次运行内不再自动改它的开关。 */
+    public static void markEnabledDecided(ApiProvider p) {
+        if (p == null) {
+            return;
+        }
+        ENABLED_DECIDED.add(decidedKey("1-translate.json", p));
+        ENABLED_DECIDED.add(decidedKey("2-readaloud.json", p));
+    }
+
+    /**
+     * 从磁盘文件里读出"哪些条目写了 enabled 键"，填进 {@link #ENABLED_DECIDED}。
+     *
+     * <p>在 {@code load()} 读完之后调用一次。解析失败就当作"全都没表态"
+     * （宁可多自动启用一次，也不要因为读不出来就卡住新装用户的功能）。
+     */
+    private static void scanEnabledDecided(String file) {
+        Path p = dir.resolve(file);
+        if (!Files.isRegularFile(p)) {
+            return;
+        }
+        try {
+            com.google.gson.JsonObject root = com.google.gson.JsonParser
+                    .parseString(Files.readString(p, StandardCharsets.UTF_8)).getAsJsonObject();
+            com.google.gson.JsonArray list = providersOf(root);
+            if (list == null) {
+                return;
+            }
+            for (com.google.gson.JsonElement e : list) {
+                if (!e.isJsonObject()) {
+                    continue;
+                }
+                com.google.gson.JsonObject o = e.getAsJsonObject();
+                if (o.get("enabled") == null) {
+                    continue;   // 没有这个键 → 还没表态
+                }
+                int slot = slotOf(o);
+                String key = slot > 0
+                        ? file + "#" + slot
+                        : file + "#name:" + str(o, "name");
+                ENABLED_DECIDED.add(key);
+            }
+        } catch (Exception e) {
+            ChatPatches.LOGGER.warn("[chatpatch] 读 {} 的 enabled 键失败（当作未表态）: {}", file, e.toString());
+        }
+    }
+    /** 会被「空值不落盘」规则保护的字段名。 */
+    private static final java.util.Set<String> KEEP_ON_DISK_KEYS = java.util.Set.of(
+            "apiKey", "authPrefix");
 
     private static void save(String file, Object value) {
         if (dir == null || value == null) {
             return;
         }
         try {
-            Files.writeString(dir.resolve(file), GSON.toJson(value), StandardCharsets.UTF_8);
+            String text = GSON.toJson(value);
+            text = keepSecretOnDisk(file, text);
+            Files.writeString(dir.resolve(file), text, StandardCharsets.UTF_8);
         } catch (IOException e) {
             ChatPatches.LOGGER.warn("[chatpatch] 写配置 {} 失败: {}", file, e.toString());
+        }
+    }
+
+    /**
+     * <b>空密钥不落盘</b> —— 保住用户磁盘上已有的 {@code apiKey}。
+     *
+     * <p><b>为什么必须做</b>（2026-11-23 实测丢过一次真 key）：
+     * {@code apiKey} 是明文交给插件保存的，而界面里那个输入框绑的是内存字段
+     * （见 {@code ChatStudyYaclScreen} 的「在线翻译 → API Key」）。只要用户在界面
+     * 里<strong>碰过一次空白输入框并保存</strong>，或者某次迁移/saveTranslate
+     * 在字段为空时整文件重写，<b>磁盘上那把还能用的 key 就被 "" 覆盖，静默消失</b>，
+     * 而且日志一个字都不会报 —— 用户只会看到"密钥莫名其妙没了"。
+     * 实测现场：{@code 1-translate.json} 里「在线」的 35 位 key 在 11-01 前后
+     * 从 {@code sk-...} 变成空串，那天起翻译一路降级到免费源。
+     *
+     * <p><b>规则</b>（只对加密/凭据类字段、且<b>空值</b>生效）：
+     * <ul>
+     *   <li>磁盘上该槽位<b>有值</b>、内存里<b>是空</b> → <b>保留磁盘值</b>（不让空值把真 key 冲掉）</li>
+     *   <li>内存里有值 → 照常写入（含用户改 key）</li>
+     *   <li>磁盘上本来也空 → 写空（保持原样）</li>
+     * </ul>
+     *
+     * <p><b>代价（如实说）</b>：界面上<b>清不掉</b>已保存的 key —— 要清得直接编辑
+     * JSON 或换一个槽位。这是刻意的取舍：误删一次是"翻译静默失效、极难察觉"，
+     * 而清不掉只是"多一步手工"，前者严重得多。
+     *
+     * <p>只碰 {@code providers} 里对象的这两个字段；其它字段、其它文件一律不动。
+     *
+     * @return 可能被修补过的 JSON 文本；任何异常都返回原文（宁可写空也不能写坏文件）
+     */
+    private static String keepSecretOnDisk(String file, String text) {
+        Path p = dir.resolve(file);
+        if (!Files.isRegularFile(p)) {
+            return text;   // 首次生成，没有可保护的值
+        }
+        try {
+            com.google.gson.JsonObject old = com.google.gson.JsonParser
+                    .parseString(Files.readString(p, StandardCharsets.UTF_8)).getAsJsonObject();
+            com.google.gson.JsonObject now = com.google.gson.JsonParser.parseString(text).getAsJsonObject();
+            com.google.gson.JsonArray oldList = providersOf(old);
+            com.google.gson.JsonArray nowList = providersOf(now);
+            if (oldList == null || nowList == null) {
+                return text;
+            }
+            boolean patched = false;
+            for (com.google.gson.JsonElement ne : nowList) {
+                if (!ne.isJsonObject()) {
+                    continue;
+                }
+                com.google.gson.JsonObject n = ne.getAsJsonObject();
+                com.google.gson.JsonObject o = matchSlot(oldList, n);
+                if (o == null) {
+                    continue;
+                }
+                for (String key : KEEP_ON_DISK_KEYS) {
+                    String oldVal = str(o, key);
+                    if (oldVal.isEmpty() || !str(n, key).isEmpty()) {
+                        continue;   // 磁盘本来就空 / 内存里有值 → 不干预
+                    }
+                    n.addProperty(key, oldVal);
+                    patched = true;
+                    ChatPatches.LOGGER.warn("[chatpatch] {} 里的空 {} 没有落盘，"
+                            + "保留了原值（槽位 #{}「{}」）—— 空值不能把已保存的凭据冲掉",
+                            file, key, slotOf(n), (str(n, "title").isEmpty() ? str(n, "name") : str(n, "title")));
+                }
+            }
+            return patched ? GSON.toJson(now) : text;
+        } catch (Exception e) {
+            return text;
+        }
+    }
+
+    private static com.google.gson.JsonArray providersOf(com.google.gson.JsonObject o) {
+        com.google.gson.JsonElement e = o.get("providers");
+        return e != null && e.isJsonArray() ? e.getAsJsonArray() : null;
+    }
+
+    /** 按 slot 找同一条；老文件没有 slot（槽位是 11-01 才加的）→ 退化成按 name 找。 */
+    private static com.google.gson.JsonObject matchSlot(com.google.gson.JsonArray list, com.google.gson.JsonObject target) {
+        int slot = slotOf(target);
+        String name = str(target, "name");
+        for (com.google.gson.JsonElement e : list) {
+            if (!e.isJsonObject()) {
+                continue;
+            }
+            com.google.gson.JsonObject o = e.getAsJsonObject();
+            if (slot > 0 && slotOf(o) == slot) {
+                return o;
+            }
+        }
+        if (!name.isEmpty()) {
+            for (com.google.gson.JsonElement e : list) {
+                if (e.isJsonObject() && name.equals(str(e.getAsJsonObject(), "name"))) {
+                    return e.getAsJsonObject();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static int slotOf(com.google.gson.JsonObject o) {
+        try {
+            com.google.gson.JsonElement e = o.get("slot");
+            return e == null || e.isJsonNull() ? 0 : e.getAsInt();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static String str(com.google.gson.JsonObject o, String key) {
+        try {
+            com.google.gson.JsonElement e = o.get(key);
+            return e == null || e.isJsonNull() ? "" : e.getAsString();
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -800,6 +1077,19 @@ public final class ConfigStore {
         mymemory.title = "免费：MyMemory";
         mymemory.endpoint = "https://api.mymemory.translated.net/get?q={text}&langpair={langpair}";
         cfg.providers.add(mymemory);
+
+        ApiProvider google = new ApiProvider();
+        google.name = "google";
+        google.title = "免费：Google 翻译";
+        google.endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl={source}&tl={target}&dt=t&q={text}";
+        cfg.providers.add(google);
+
+        ApiProvider edge = new ApiProvider();
+        edge.name = "edge";
+        edge.title = "免费：Microsoft Edge";
+        edge.type = "edge";
+        edge.baseUrl = "https://api-edge.cognitive.microsofttranslator.com";
+        cfg.providers.add(edge);
 
         // ③ 付费兜底：默认【关着】。
         //
@@ -841,8 +1131,10 @@ public final class ConfigStore {
         // ★ 2026-11-01：默认配置直接发号 + 写号 ✓（不再写名字 ✗ 免得依赖启动时迁移）
         bili.slot = 1;
         mymemory.slot = 2;
-        deepseek.slot = 3;
-        cfg.nextSlot = 3;
+        google.slot = 3;
+        edge.slot = 4;
+        deepseek.slot = 5;
+        cfg.nextSlot = 5;
         cfg.activeProvider = String.valueOf(bili.slot);
         cfg.outgoingProvider = String.valueOf(bili.slot);   // 出站是独立字段，别只设一个（踩过这个坑）
         // 注意：这里【不】设 targetLanguage —— 默认就是 TranslateConfig 里的「简体中文」。

@@ -55,17 +55,14 @@ public final class DialogLanguages {
         }
         String src = codeOf(cfg.sourceLanguage);
         String dst = codeOf(cfg.targetLanguage);
-        if (src == null && dst == null) {
+        // 源语言为 auto（src == null）时不能把朗读强行锁死成仅 [dst]，必须返回 null 让 SpeechSegmenter 全自动识别每段语言
+        if (src == null || dst == null) {
             return null;
         }
         Set<String> set = new LinkedHashSet<>();
-        if (src != null) {
-            set.add(src);
-        }
-        if (dst != null) {
-            set.add(dst);
-        }
-        return set.isEmpty() ? null : set;
+        set.add(src);
+        set.add(dst);
+        return set;
     }
 
     /**

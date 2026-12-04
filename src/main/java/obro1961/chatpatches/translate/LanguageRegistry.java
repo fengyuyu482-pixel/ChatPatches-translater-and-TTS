@@ -93,6 +93,8 @@ public final class LanguageRegistry {
     public static final class Lang {
         /** 语言 id，同时是 franc 检测代码（ISO 639-3），如 {@code cmn} / {@code deu}。 */
         public String id = "";
+        /** 中文常用名（来自 languages.json），如 {@code 中文} / {@code 英语}。 */
+        public String nameZh = "";
         /** 分层：{@code T1} 常用 / {@code T2} 次常用 / {@code T3} 其他。 */
         public String tier = "T3";
         /** 使用人口（百万）。未知为 null。 */
@@ -338,6 +340,7 @@ public final class LanguageRegistry {
         String lower = s.toLowerCase(Locale.ROOT);
         for (Lang e : snap.ordered) {
             if (lower.equals(lowerOf(e.display))
+                    || lower.equals(lowerOf(e.nameZh))
                     || lower.equals(lowerOf(e.promptName))
                     || lower.equals(lowerOf(e.id))) {
                 return e;

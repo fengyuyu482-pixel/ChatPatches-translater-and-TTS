@@ -74,6 +74,19 @@ public class PiperTtsProvider implements TtsProvider {
         pb.redirectErrorStream(false);
         Process proc = pb.start();
 
+        // 异步排空 stderr，防止报错输出撑满 OS 管道缓冲区造成死锁
+        ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
+        Thread errReader = Thread.ofVirtual().start(() -> {
+            try (var es = proc.getErrorStream()) {
+                byte[] b = new byte[1024];
+                int r;
+                while ((r = es.read(b)) != -1 && errBuf.size() < 4096) {
+                    errBuf.write(b, 0, Math.min(r, 4096 - errBuf.size()));
+                }
+            } catch (Exception ignored) {
+            }
+        });
+
         try (OutputStream stdin = proc.getOutputStream()) {
             stdin.write(text.getBytes(StandardCharsets.UTF_8));
             stdin.flush();
@@ -86,11 +99,13 @@ public class PiperTtsProvider implements TtsProvider {
 
         if (!proc.waitFor(30, TimeUnit.SECONDS)) {
             proc.destroyForcibly();
+            errReader.join(500);
             throw new IllegalStateException("Piper 超时（30s）");
         }
+        errReader.join(500);
         byte[] wav = out.toByteArray();
         if (wav.length < 44) {
-            String err = new String(proc.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+            String err = errBuf.toString(StandardCharsets.UTF_8);
             throw new IllegalStateException("Piper 无输出: " + (err.length() > 200 ? err.substring(0, 200) : err));
         }
         return wav;

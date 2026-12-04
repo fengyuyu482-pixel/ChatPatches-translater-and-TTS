@@ -76,9 +76,29 @@ public final class TextProtector {
             Pattern.compile(":[a-zA-Z0-9_+-]{2,32}:"),
             // ⑦ 坐标：三个数字，中间空格（100 64 -200 / ~ ~1 ~）
             Pattern.compile("[~-]?\\d{1,6}\\s+[~-]?\\d{1,3}\\s+[~-]?\\d{1,6}"),
-            // ⑧ 数字（整数/小数/千分位）
+            // ⑧ Unicode 表情 / 符号图标（避开 U+27E6/U+27E7 占位符双括号）
+            Pattern.compile("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]+"),
+            // ⑨ 数字（整数/小数/千分位）
             Pattern.compile("\\b\\d+(?:[.,]\\d+)*\\b"),
     };
+
+    /** 当前服务器在线玩家名（按长度降序，避免短名抢匹配长名）。 */
+    private static volatile List<String> onlinePlayers = List.of();
+
+    public static void setOnlinePlayers(java.util.Collection<String> names) {
+        if (names == null || names.isEmpty()) {
+            onlinePlayers = List.of();
+            return;
+        }
+        List<String> sorted = new ArrayList<>();
+        for (String n : names) {
+            if (n != null && n.length() >= 3 && n.length() <= 24) {
+                sorted.add(n);
+            }
+        }
+        sorted.sort((a, b) -> Integer.compare(b.length(), a.length()));
+        onlinePlayers = List.copyOf(sorted);
+    }
 
     /**
      * 把会被翻译破坏的片段换成标记。
@@ -105,6 +125,26 @@ public final class TextProtector {
                 sb.append(work, last, m.start());
                 sb.append(OPEN).append(tokens.size()).append(CLOSE);
                 tokens.add(hit);
+                last = m.end();
+            }
+            sb.append(work, last, work.length());
+            work = sb.toString();
+        }
+
+        // 保护不带 @ 的裸在线玩家名
+        List<String> players = onlinePlayers;
+        for (String name : players) {
+            if (!work.contains(name)) {
+                continue;
+            }
+            Pattern p = Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(name) + "(?![A-Za-z0-9_])");
+            Matcher m = p.matcher(work);
+            StringBuilder sb = new StringBuilder();
+            int last = 0;
+            while (m.find()) {
+                sb.append(work, last, m.start());
+                sb.append(OPEN).append(tokens.size()).append(CLOSE);
+                tokens.add(m.group());
                 last = m.end();
             }
             sb.append(work, last, work.length());

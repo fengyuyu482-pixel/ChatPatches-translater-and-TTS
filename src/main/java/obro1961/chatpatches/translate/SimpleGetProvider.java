@@ -27,17 +27,12 @@ public class SimpleGetProvider implements TranslateProvider {
     private final String id;
     /** 包内可见：TranslationManager.rank() 要读 title/name 判降级权重 ✓ */
     final ApiProvider cfg;
-    private final HttpClient http;
 
     private volatile long lastCall = 0L;
 
     public SimpleGetProvider(String id, ApiProvider cfg) {
         this.id = id;
         this.cfg = cfg;
-        this.http = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(ConfigStore.translate().timeoutMs))
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
     }
 
     @Override
@@ -89,7 +84,8 @@ public class SimpleGetProvider implements TranslateProvider {
                 .build();
         // 走共用的"我们说了算"版本 —— JDK 的 HttpRequest.timeout 只管单次尝试，
         // 内部重试一次就是 2 倍时长（实测 8000ms 配置跑出 16142ms）。
-        HttpResponse<String> resp = OpenAiCompatibleProvider.sendBounded(http, request, effective);
+        HttpResponse<String> resp = OpenAiCompatibleProvider.sendBounded(
+                OpenAiCompatibleProvider.sharedHttp(), request, effective);
         if (resp.statusCode() / 100 != 2) {
             throw new IllegalStateException("HTTP " + resp.statusCode());
         }
@@ -222,6 +218,31 @@ public class SimpleGetProvider implements TranslateProvider {
         }
         if (s.length() > 1 && s.startsWith("\"") && s.endsWith("\"")) {
             return s.substring(1, s.length() - 1).trim();
+        }
+        if (s.startsWith("[")) {
+            try {
+                // Google GTX 返回嵌套数组：[[["译文","原文",...], ...], ...]
+                JsonElement root = JsonParser.parseString(s);
+                if (root.isJsonArray()) {
+                    var arr = root.getAsJsonArray();
+                    if (!arr.isEmpty() && arr.get(0).isJsonArray()) {
+                        StringBuilder sb = new StringBuilder();
+                        for (JsonElement seg : arr.get(0).getAsJsonArray()) {
+                            if (seg.isJsonArray() && !seg.getAsJsonArray().isEmpty()) {
+                                JsonElement t = seg.getAsJsonArray().get(0);
+                                if (t != null && t.isJsonPrimitive()) {
+                                    sb.append(t.getAsString());
+                                }
+                            }
+                        }
+                        String joined = sb.toString().trim();
+                        if (!joined.isEmpty()) {
+                            return sanitize(joined);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
         }
         if (s.startsWith("{")) {
             try {

@@ -714,7 +714,7 @@ public class ChatUtil {
 		// iterate through the last `attemptDistance` messages to find and condense (remove) any duplicates
 		int count = 1;
 		for(int i = 0; i < attemptDistance && i < messages.size(); i++) {
-			Component msg = messages.get(i).content();
+			Component msg = TextUtil.withoutTranslation(messages.get(i).content());
 			Component msgContent = getPart(msg, MESSAGE_INDEX);
 			Component incomingContent = getPart(incoming, MESSAGE_INDEX);
 

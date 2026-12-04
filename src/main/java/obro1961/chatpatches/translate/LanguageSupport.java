@@ -47,6 +47,18 @@ public final class LanguageSupport {
      * @return {@code false} 时降级链<b>直接跳过</b>这个源，不发请求
      */
     public static boolean supports(ApiProvider p, String targetLanguage) {
+        return supports(p, null, targetLanguage);
+    }
+
+    /**
+     * 这个服务商能不能翻这组「源语言 → 目标语言」。
+     *
+     * @param p              服务商配置
+     * @param sourceLanguage 源语言（{@code null}/{@code auto}/{@code 自动检测} 时只检查目标语言）
+     * @param targetLanguage 目标语言（配置里写的中文名/英文名/代码都行）
+     * @return {@code false} 时降级链<b>直接跳过</b>这个源，不发请求
+     */
+    public static boolean supports(ApiProvider p, String sourceLanguage, String targetLanguage) {
         if (p == null) {
             return true;
         }
@@ -54,20 +66,33 @@ public final class LanguageSupport {
             // 注册表没加载 = 翻译整体不可用；返回 false 让调用方跳过所有源
             return false;
         }
-        if (targetLanguage == null || targetLanguage.isBlank()) {
-            return true;
-        }
         String provider = providerKey(p);
         if (provider == null) {
             // ★ 表即穷举：认不出的源不在能力表内 → 视为不支持
             return false;
+        }
+        if (!isAutoOrBlank(sourceLanguage)) {
+            LanguageRegistry.Lang src = Language.find(sourceLanguage);
+            if (src != null && !src.supports(provider)) {
+                return false;
+            }
+        }
+        if (targetLanguage == null || targetLanguage.isBlank()) {
+            return true;
         }
         LanguageRegistry.Lang lang = Language.find(targetLanguage);
         if (lang == null) {
             // 语言认不出 → 不翻（宁可不动，也别送一个编造的名字出去）
             return false;
         }
-        return lang.supports(provider);
+        if (!lang.supports(provider)) {
+            return false;
+        }
+        return !isEdge(p) || EdgeTranslateProvider.edgeLangCode(targetLanguage) != null;
+    }
+
+    public static String skipReason(ApiProvider p, String targetLanguage) {
+        return skipReason(p, null, targetLanguage);
     }
 
     /**
@@ -78,28 +103,52 @@ public final class LanguageSupport {
      *
      * @return 可读原因；{@code null} 表示支持（不该被跳过）
      */
-    public static String skipReason(ApiProvider p, String targetLanguage) {
+    public static String skipReason(ApiProvider p, String sourceLanguage, String targetLanguage) {
         if (p == null) {
             return null;
         }
         if (!LanguageRegistry.enabled()) {
             return "语言注册表未加载";
         }
-        if (targetLanguage == null || targetLanguage.isBlank()) {
-            return null;
-        }
         String provider = providerKey(p);
         if (provider == null) {
             return "不在能力表内（认不出是哪家服务）";
+        }
+        if (!isAutoOrBlank(sourceLanguage)) {
+            LanguageRegistry.Lang src = Language.find(sourceLanguage);
+            if (src != null && !src.supports(provider)) {
+                return "能力表不支持源语言 " + src.display + "（" + provider + " 列）";
+            }
+        }
+        if (targetLanguage == null || targetLanguage.isBlank()) {
+            return null;
         }
         LanguageRegistry.Lang lang = Language.find(targetLanguage);
         if (lang == null) {
             return "目标语言「" + targetLanguage + "」不在注册表内";
         }
         if (lang.supports(provider)) {
+            if (isEdge(p) && EdgeTranslateProvider.edgeLangCode(targetLanguage) == null) {
+                return "Edge 不支持 " + lang.display;
+            }
             return null;
         }
         return "能力表不支持 " + lang.display + "（" + provider + " 列）";
+    }
+
+    private static boolean isEdge(ApiProvider p) {
+        if (p == null) return false;
+        if ("edge".equalsIgnoreCase(p.type)) return true;
+        String n = p.name == null ? "" : p.name.toLowerCase(java.util.Locale.ROOT);
+        return n.contains("edge");
+    }
+
+    private static boolean isAutoOrBlank(String lang) {
+        if (lang == null || lang.isBlank()) {
+            return true;
+        }
+        String t = lang.trim();
+        return "auto".equalsIgnoreCase(t) || "自动检测".equals(t);
     }
 
     /**
@@ -114,12 +163,13 @@ public final class LanguageSupport {
         if (p == null) {
             return null;
         }
-        String text = (nz(p.name) + " " + nz(p.title) + " " + nz(p.baseUrl)).toLowerCase(Locale.ROOT);
+        String text = (nz(p.name) + " " + nz(p.title) + " " + nz(p.baseUrl) + " " + nz(p.endpoint))
+                .toLowerCase(Locale.ROOT);
 
         if (text.contains("mymemory")) {
             return "mymemory";
         }
-        if (text.contains("bili")) {
+        if (text.contains("bili") || text.contains("google") || text.contains("edge")) {
             return "bilibili";
         }
         if (text.contains("混元") || text.contains("hunyuan") || text.contains("hy-mt")) {
@@ -128,13 +178,15 @@ public final class LanguageSupport {
         if (text.contains("deepseek")) {
             return "deepseek";
         }
-        // 本地端点（127.0.0.1 / localhost / type=local）→ 当作本地小模型
-        String url = nz(p.baseUrl).toLowerCase(Locale.ROOT);
-        if ("local".equalsIgnoreCase(p.type) || url.contains("127.0.0.1") || url.contains("localhost")) {
-            return "hunyuan";   // 本地模型一律按"能力和混元同级"处理
+        // 本地端点（127.0.0.1 / localhost / [::1] / type=local）→ 当作本地小模型能力集
+        if ("local".equalsIgnoreCase(p.type) || OpenAiCompatibleProvider.isLocalEndpoint(p.baseUrl)) {
+            return "hunyuan";
         }
-        if (text.contains("在线") || "api".equalsIgnoreCase(p.type)) {
-            return "deepseek";  // 其它在线源按全语言处理
+        // 通解：任何填了 baseUrl（OpenAI 兼容接口）或 endpoint（自定义 GET）的云端源，
+        // 无论 type 写成 "api" / "openai" / 留空，一律按通用云端全语言能力处理。
+        boolean hasBase = p.baseUrl != null && !p.baseUrl.isBlank();
+        if (hasBase || p.isGetType() || text.contains("在线") || "api".equalsIgnoreCase(p.type)) {
+            return "deepseek";
         }
         return null;
     }

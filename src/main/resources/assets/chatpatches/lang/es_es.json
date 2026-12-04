@@ -7,7 +7,7 @@
   "chatstudy.notice.langLineBad": "[ChatPatch] %s: no reconocido %s",
   "chatstudy.notice.langLineEmpty": "[ChatPatch] %s: sin definir",
   "chatstudy.notice.langLineNoAuto": "[ChatPatch] %s: Detección automática no permitida",
-  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s → %s",
+  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s (%s)",
   "chatstudy.notice.langOk": "[ChatPatch] Idioma reconocido:",
   "chatstudy.notice.notRunning": "Servicio no activo",
   "chatstudy.notice.supported": "; compatible:",

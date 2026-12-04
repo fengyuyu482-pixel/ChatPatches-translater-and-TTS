@@ -1,0 +1,468 @@
+{
+  "entries": [
+    {
+      "aliases": ["l1"],
+      "meaning": "Layer 1",
+      "names": {
+        "简体中文": "第一层", "English": "Layer 1", "Español": "Capa 1",
+        "Русский": "1-й слой", "العربية": "الطبقة 1", "हिंदी": "पहली परत",
+        "Português": "Camada 1", "Bahasa Indonesia": "Lapisan 1", "日本語": "第1層",
+        "Français": "Strate 1", "Deutsch": "Schicht 1", "한국어": "제1층",
+        "Tiếng Việt": "tầng 1", "Italiano": "Strato 1", "தமிழ்": "அடுக்கு 1",
+        "Türkçe": "1. Katman", "Polski": "Warstwa 1"
+      }
+    },
+    {
+      "aliases": ["edge of the abyss", "the edge of abyss"],
+      "meaning": "Edge of the Abyss (Layer 1)",
+      "names": {
+        "简体中文": "深渊边缘", "English": "Edge of the Abyss", "Español": "Borde del Abismo",
+        "Русский": "Край Бездны", "العربية": "حافة الهاوية", "हिंदी": "अथाह का किनारा",
+        "Português": "Borda do Abismo", "Bahasa Indonesia": "Tepi Abyss", "日本語": "アビスの淵",
+        "Français": "Lisière de l'Abysse", "Deutsch": "Rand des Abyss", "한국어": "어비스의 연",
+        "Tiếng Việt": "Rìa Vực Thẳm", "Italiano": "Bordo dell'Abisso", "தமிழ்": "அபிஸின் விளிம்பு",
+        "Türkçe": "Uçurumun Kenarı", "Polski": "Krawędź Otchłani"
+      }
+    },
+    {
+      "aliases": ["l2"],
+      "meaning": "Layer 2",
+      "names": {
+        "简体中文": "第二层", "English": "Layer 2", "Español": "Capa 2",
+        "Русский": "2-й слой", "العربية": "الطبقة 2", "हिंदी": "दूसरी परत",
+        "Português": "Camada 2", "Bahasa Indonesia": "Lapisan 2", "日本語": "第2層",
+        "Français": "Strate 2", "Deutsch": "Schicht 2", "한국어": "제2층",
+        "Tiếng Việt": "tầng 2", "Italiano": "Strato 2", "தமிழ்": "அடுக்கு 2",
+        "Türkçe": "2. Katman", "Polski": "Warstwa 2"
+      }
+    },
+    {
+      "aliases": ["forest of temptation"],
+      "meaning": "Forest of Temptation (Layer 2)",
+      "names": {
+        "简体中文": "诱惑之森", "English": "Forest of Temptation", "Español": "Bosque de la Tentación",
+        "Русский": "Лес Искушения", "العربية": "غابة الإغراء", "हिंदी": "प्रलोभन का जंगल",
+        "Português": "Floresta da Tentação", "Bahasa Indonesia": "Hutan Godaan", "日本語": "誘いの森",
+        "Français": "Forêt de la Tentation", "Deutsch": "Wald der Versuchung", "한국어": "유혹의 숲",
+        "Tiếng Việt": "Rừng Cám Dỗ", "Italiano": "Foresta della Tentazione", "தமிழ்": "சோதனைக் காடு",
+        "Türkçe": "Ayartma Ormanı", "Polski": "Las Pokusy"
+      }
+    },
+    {
+      "aliases": ["l3"],
+      "meaning": "Layer 3",
+      "names": {
+        "简体中文": "第三层", "English": "Layer 3", "Español": "Capa 3",
+        "Русский": "3-й слой", "العربية": "الطبقة 3", "हिंदी": "तीसरी परत",
+        "Português": "Camada 3", "Bahasa Indonesia": "Lapisan 3", "日本語": "第3層",
+        "Français": "Strate 3", "Deutsch": "Schicht 3", "한국어": "제3층",
+        "Tiếng Việt": "tầng 3", "Italiano": "Strato 3", "தமிழ்": "அடுக்கு 3",
+        "Türkçe": "3. Katman", "Polski": "Warstwa 3"
+      }
+    },
+    {
+      "aliases": ["great fault", "the great fault"],
+      "meaning": "The Great Fault (Layer 3)",
+      "names": {
+        "简体中文": "大断层", "English": "The Great Fault", "Español": "La Gran Falla",
+        "Русский": "Великий Разлом", "العربية": "الصدع العظيم", "हिंदी": "महान दरार",
+        "Português": "A Grande Falha", "Bahasa Indonesia": "Patahan Besar", "日本語": "大断層",
+        "Français": "La Grande Faille", "Deutsch": "Die Große Kluft", "한국어": "대단층",
+        "Tiếng Việt": "Đại Đứt Gãy", "Italiano": "La Grande Faglia", "தமிழ்": "பெரும் பிளவு",
+        "Türkçe": "Büyük Yarık", "Polski": "Wielki Uskok"
+      }
+    },
+    {
+      "aliases": ["l4"],
+      "meaning": "Layer 4",
+      "names": {
+        "简体中文": "第四层", "English": "Layer 4", "Español": "Capa 4",
+        "Русский": "4-й слой", "العربية": "الطبقة 4", "हिंदी": "चौथी परत",
+        "Português": "Camada 4", "Bahasa Indonesia": "Lapisan 4", "日本語": "第4層",
+        "Français": "Strate 4", "Deutsch": "Schicht 4", "한국어": "제4층",
+        "Tiếng Việt": "tầng 4", "Italiano": "Strato 4", "தமிழ்": "அடுக்கு 4",
+        "Türkçe": "4. Katman", "Polski": "Warstwa 4"
+      }
+    },
+    {
+      "aliases": ["goblets of giants", "the goblets of giants"],
+      "meaning": "Goblets of Giants (Layer 4)",
+      "names": {
+        "简体中文": "巨人之杯", "English": "Goblets of Giants", "Español": "Copas de los Gigantes",
+        "Русский": "Кубки Гигантов", "العربية": "كؤوس العمالقة", "हिंदी": "दानवों के प्याले",
+        "Português": "Cálices dos Gigantes", "Bahasa Indonesia": "Piala Para Raksasa", "日本語": "巨人の盃",
+        "Français": "Calices des Géants", "Deutsch": "Kelche der Riesen", "한국어": "거인의 술잔",
+        "Tiếng Việt": "Chén Của Người Khổng Lồ", "Italiano": "Calici dei Giganti", "தமிழ்": "ராட்சதர்களின் கோப்பைகள்",
+        "Türkçe": "Devlerin Kadehleri", "Polski": "Kielichy Gigantów"
+      }
+    },
+    {
+      "aliases": ["l5"],
+      "meaning": "Layer 5",
+      "names": {
+        "简体中文": "第五层", "English": "Layer 5", "Español": "Capa 5",
+        "Русский": "5-й слой", "العربية": "الطبقة 5", "हिंदी": "पाँचवीं परत",
+        "Português": "Camada 5", "Bahasa Indonesia": "Lapisan 5", "日本語": "第5層",
+        "Français": "Strate 5", "Deutsch": "Schicht 5", "한국어": "제5층",
+        "Tiếng Việt": "tầng 5", "Italiano": "Strato 5", "தமிழ்": "அடுக்கு 5",
+        "Türkçe": "5. Katman", "Polski": "Warstwa 5"
+      }
+    },
+    {
+      "aliases": ["sea of corpses"],
+      "meaning": "Sea of Corpses (Layer 5)",
+      "names": {
+        "简体中文": "亡骸之海", "English": "Sea of Corpses", "Español": "Mar de Cadáveres",
+        "Русский": "Море Трупов", "العربية": "بحر الجثث", "हिंदी": "लाशों का समुद्र",
+        "Português": "Mar de Cadáveres", "Bahasa Indonesia": "Lautan Mayat", "日本語": "亡骸の海",
+        "Français": "Mer des Cadavres", "Deutsch": "Meer der Leichen", "한국어": "망해의 바다",
+        "Tiếng Việt": "Biển Xác Chết", "Italiano": "Mare dei Cadaveri", "தமிழ்": "சடலங்களின் கடல்",
+        "Türkçe": "Cesetler Denizi", "Polski": "Morze Zwłok"
+      }
+    },
+    {
+      "aliases": ["l6"],
+      "meaning": "Layer 6",
+      "names": {
+        "简体中文": "第六层", "English": "Layer 6", "Español": "Capa 6",
+        "Русский": "6-й слой", "العربية": "الطبقة 6", "हिंदी": "छठी परत",
+        "Português": "Camada 6", "Bahasa Indonesia": "Lapisan 6", "日本語": "第6層",
+        "Français": "Strate 6", "Deutsch": "Schicht 6", "한국어": "제6층",
+        "Tiếng Việt": "tầng 6", "Italiano": "Strato 6", "தமிழ்": "அடுக்கு 6",
+        "Türkçe": "6. Katman", "Polski": "Warstwa 6"
+      }
+    },
+    {
+      "aliases": ["capital of the unreturned"],
+      "meaning": "Capital of the Unreturned (Layer 6)",
+      "names": {
+        "简体中文": "黄金乡", "English": "Capital of the Unreturned", "Español": "Capital de los Sin Retorno",
+        "Русский": "Столица Невернувшихся", "العربية": "عاصمة اللاعودة", "हिंदी": "लौटने वालों की राजधानी",
+        "Português": "Capital dos Sem Retorno", "Bahasa Indonesia": "Ibu Kota Yang Tak Kembali", "日本語": "還らずの都",
+        "Français": "Capitale des Non-Revenus", "Deutsch": "Hauptstadt der Unumkehrbaren", "한국어": "돌아올 수 없는 도시",
+        "Tiếng Việt": "Kinh Đô Bất Quy", "Italiano": "Capitale dei Non Ritornati", "தமிழ்": "திரும்பாதவர்களின் தலைநகரம்",
+        "Türkçe": "Dönmeyenlerin Başkenti", "Polski": "Stolica Niepowracających"
+      }
+    },
+    {
+      "aliases": ["orth"],
+      "meaning": "Orth (the town at the edge of the Abyss)",
+      "names": {
+        "简体中文": "奥斯", "English": "Orth", "Español": "Orth",
+        "Русский": "Орт", "العربية": "أورث", "हिंदी": "ऑर्थ",
+        "Português": "Orth", "Bahasa Indonesia": "Orth", "日本語": "オース",
+        "Français": "Orth", "Deutsch": "Orth", "한국어": "오스",
+        "Tiếng Việt": "thành phố Orth", "Italiano": "Orth", "தமிழ்": "ஆர்த்",
+        "Türkçe": "Orth", "Polski": "Orth"
+      }
+    },
+    {
+      "aliases": ["abyss"],
+      "meaning": "the Abyss",
+      "names": {
+        "简体中文": "深渊", "English": "the Abyss", "Español": "el Abismo",
+        "Русский": "Бездна", "العربية": "الهاوية", "हिंदी": "एबिस",
+        "Português": "o Abismo", "Bahasa Indonesia": "Abyss", "日本語": "アビス",
+        "Français": "l'Abysse", "Deutsch": "der Abyss", "한국어": "어비스",
+        "Tiếng Việt": "Vực Thẳm", "Italiano": "l'Abisso", "தமிழ்": "பாதாளம்",
+        "Türkçe": "Abyss", "Polski": "Otchłań"
+      }
+    },
+    {
+      "aliases": ["seeker camp"],
+      "meaning": "Seeker Camp (Ozen's outpost in Layer 2)",
+      "names": {
+        "简体中文": "监视基地", "English": "Seeker Camp", "Español": "Campamento del Buscador",
+        "Русский": "Лагерь Искателей", "العربية": "معسكر الباحثين", "हिंदी": "सीकर कैंप",
+        "Português": "Acampamento do Buscador", "Bahasa Indonesia": "Seeker Camp", "日本語": "監視基地",
+        "Français": "Camp des Chercheurs", "Deutsch": "Sucherlager", "한국어": "감시 기지",
+        "Tiếng Việt": "Trại Quan Sát", "Italiano": "Campo dei Cercatori", "தமிழ்": "தேடுவோர் முகாம்",
+        "Türkçe": "Arayıcı Kampı", "Polski": "Obóz Poszukiwaczy"
+      }
+    },
+    {
+      "aliases": ["idofront"],
+      "meaning": "Idofront (Bondrewd's forward base in Layer 5)",
+      "names": {
+        "简体中文": "前线基地", "English": "Idofront", "Español": "Idofront",
+        "Русский": "Идофронт", "العربية": "إيدوفرونت", "हिंदी": "इडोफ्रंट",
+        "Português": "Idofront", "Bahasa Indonesia": "Idofront", "日本語": "前線基地（イドフロント）",
+        "Français": "Idofront", "Deutsch": "Idofront", "한국어": "전선기지 (이도프론트)",
+        "Tiếng Việt": "Tiền Đồn", "Italiano": "Idofront", "தமிழ்": "இடோஃப்ரண்ட்",
+        "Türkçe": "Idofront", "Polski": "Idofront"
+      }
+    },
+    {
+      "aliases": ["oc", "orth coin", "orth coins"],
+      "meaning": "Orth Coin (Mine in Abyss server currency)",
+      "names": {
+        "简体中文": "奥斯币", "English": "Orth Coin", "Español": "Moneda de Orth",
+        "Русский": "монета Орта", "العربية": "عملة أورث", "हिंदी": "ऑर्थ सिक्का",
+        "Português": "Moeda de Orth", "Bahasa Indonesia": "Koin Orth", "日本語": "オースコイン",
+        "Français": "Pièce d'Orth", "Deutsch": "Orth-Münze", "한국어": "오스 코인",
+        "Tiếng Việt": "xu Orth", "Italiano": "Moneta di Orth", "தமிழ்": "ஆர்த் நாணயம்",
+        "Türkçe": "Orth Parası", "Polski": "Moneta Orth"
+      }
+    },
+    {
+      "aliases": ["blaze reap", "br"],
+      "meaning": "Blaze Reap (Grade 2 explosive pickaxe relic)",
+      "names": {
+        "简体中文": "无尽锤", "English": "Blaze Reap", "Español": "Blaze Reap",
+        "Русский": "Пылающий жнец", "العربية": "بليز ريب", "हिंदी": "ब्लेज़ रीप",
+        "Português": "Blaze Reap", "Bahasa Indonesia": "Blaze Reap", "日本語": "無尽槌",
+        "Français": "Blaze Reap", "Deutsch": "Blaze Reap", "한국어": "무진추",
+        "Tiếng Việt": "Blaze Reap", "Italiano": "Blaze Reap", "தமிழ்": "பிளேஸ் ரீப்",
+        "Türkçe": "Blaze Reap", "Polski": "Blaze Reap"
+      }
+    },
+    {
+      "aliases": ["relic", "relics"],
+      "meaning": "Abyss relic",
+      "names": {
+        "简体中文": "遗物", "English": "relic", "Español": "reliquia",
+        "Русский": "реликвия", "العربية": "أثر", "हिंदी": "अवशेष",
+        "Português": "relíquia", "Bahasa Indonesia": "relik", "日本語": "遺物",
+        "Français": "relique", "Deutsch": "Relikt", "한국어": "유물",
+        "Tiếng Việt": "di vật", "Italiano": "reliquia", "தமிழ்": "தொல்பொருள்",
+        "Türkçe": "kalıntı", "Polski": "relikt"
+      }
+    },
+    {
+      "aliases": ["g1", "grade 1", "grade i"],
+      "meaning": "Grade 1 relic",
+      "names": {
+        "简体中文": "一级遗物", "English": "Grade 1 relic", "Español": "reliquia de grado 1",
+        "Русский": "реликвия 1 ранга", "العربية": "أثر درجة 1", "हिंदी": "ग्रेड 1 अवशेष",
+        "Português": "relíquia grau 1", "Bahasa Indonesia": "relik tingkat 1", "日本語": "一級遺物",
+        "Français": "relique de rang 1", "Deutsch": "Relikt Grad 1", "한국어": "1급 유물",
+        "Tiếng Việt": "di vật cấp 1", "Italiano": "reliquia grado 1", "தமிழ்": "நிலை 1 தொல்பொருள்",
+        "Türkçe": "1. seviye kalıntı", "Polski": "relikt 1. stopnia"
+      }
+    },
+    {
+      "aliases": ["g2", "grade 2", "grade ii"],
+      "meaning": "Grade 2 relic",
+      "names": {
+        "简体中文": "二级遗物", "English": "Grade 2 relic", "Español": "reliquia de grado 2",
+        "Русский": "реликвия 2 ранга", "العربية": "أثر درجة 2", "हिंदी": "ग्रेड 2 अवशेष",
+        "Português": "relíquia grau 2", "Bahasa Indonesia": "relik tingkat 2", "日本語": "二級遺物",
+        "Français": "relique de rang 2", "Deutsch": "Relikt Grad 2", "한국어": "2급 유물",
+        "Tiếng Việt": "di vật cấp 2", "Italiano": "reliquia grado 2", "தமிழ்": "நிலை 2 தொல்பொருள்",
+        "Türkçe": "2. seviye kalıntı", "Polski": "relikt 2. stopnia"
+      }
+    },
+    {
+      "aliases": ["g3", "g3s", "grade 3", "grade 3s", "grade iii"],
+      "meaning": "Grade 3 relic",
+      "names": {
+        "简体中文": "三级遗物", "English": "Grade 3 relic", "Español": "reliquia de grado 3",
+        "Русский": "реликвия 3 ранга", "العربية": "أثر درجة 3", "हिंदी": "ग्रेड 3 अवशेष",
+        "Português": "relíquia grau 3", "Bahasa Indonesia": "relik tingkat 3", "日本語": "三級遺物",
+        "Français": "relique de rang 3", "Deutsch": "Relikt Grad 3", "한국어": "3급 유물",
+        "Tiếng Việt": "di vật cấp 3", "Italiano": "reliquia grado 3", "தமிழ்": "நிலை 3 தொல்பொருள்",
+        "Türkçe": "3. seviye kalıntı", "Polski": "relikt 3. stopnia"
+      }
+    },
+    {
+      "aliases": ["g4", "grade 4", "grade iv"],
+      "meaning": "Grade 4 relic",
+      "names": {
+        "简体中文": "四级遗物", "English": "Grade 4 relic", "Español": "reliquia de grado 4",
+        "Русский": "реликвия 4 ранга", "العربية": "أثر درجة 4", "हिंदी": "ग्रेड 4 अवशेष",
+        "Português": "relíquia grau 4", "Bahasa Indonesia": "relik tingkat 4", "日本語": "四級遺物",
+        "Français": "relique de rang 4", "Deutsch": "Relikt Grad 4", "한국어": "4급 유물",
+        "Tiếng Việt": "di vật cấp 4", "Italiano": "reliquia grado 4", "தமிழ்": "நிலை 4 தொல்பொருள்",
+        "Türkçe": "4. seviye kalıntı", "Polski": "relikt 4. stopnia"
+      }
+    },
+    {
+      "aliases": ["gondola", "gondolas"],
+      "meaning": "elevator gondola in the Abyss",
+      "names": {
+        "简体中文": "吊笼", "English": "gondola", "Español": "góndola",
+        "Русский": "подъёмник", "العربية": "جندول", "हिंदी": "गोंडोला",
+        "Português": "gôndola", "Bahasa Indonesia": "gondola", "日本語": "ゴンドラ",
+        "Français": "nacelle", "Deutsch": "Gondel", "한국어": "곤돌라",
+        "Tiếng Việt": "lồng treo", "Italiano": "gondola", "தமிழ்": "கொண்டோலா",
+        "Türkçe": "gondol", "Polski": "gondola"
+      }
+    },
+    {
+      "aliases": ["bonfire"],
+      "meaning": "checkpoint bonfire",
+      "names": {
+        "简体中文": "篝火", "English": "bonfire", "Español": "hoguera",
+        "Русский": "костёр", "العربية": "نار المخيم", "हिंदी": "अलाव",
+        "Português": "fogueira", "Bahasa Indonesia": "api unggun", "日本語": "篝火",
+        "Français": "feu de camp", "Deutsch": "Lagerfeuer", "한국어": "화톳불",
+        "Tiếng Việt": "lửa trại", "Italiano": "falò", "தமிழ்": "தீ மூட்டம்",
+        "Türkçe": "kamp ateşi", "Polski": "ognisko"
+      }
+    },
+    {
+      "aliases": ["white whistle", "white whistles"],
+      "meaning": "White Whistle (legendary Delver rank)",
+      "names": {
+        "简体中文": "白笛", "English": "White Whistle", "Español": "Silbato Blanco",
+        "Русский": "Белый свисток", "العربية": "الصفارة البيضاء", "हिंदी": "सफेद सीटी",
+        "Português": "Apito Branco", "Bahasa Indonesia": "Peluit Putih", "日本語": "白笛",
+        "Français": "Sifflet Blanc", "Deutsch": "Weiße Pfeife", "한국어": "하얀 호각",
+        "Tiếng Việt": "Còi Trắng", "Italiano": "Fischietto Bianco", "தமிழ்": "வெள்ளை விசில்",
+        "Türkçe": "Beyaz Düdük", "Polski": "Biały Gwizdek"
+      }
+    },
+    {
+      "aliases": ["whistle", "whistles"],
+      "meaning": "Delver whistle rank",
+      "names": {
+        "简体中文": "探窟笛", "English": "whistle", "Español": "silbato",
+        "Русский": "свисток", "العربية": "صفارة", "हिंदी": "सीटी",
+        "Português": "apito", "Bahasa Indonesia": "peluit", "日本語": "笛",
+        "Français": "sifflet", "Deutsch": "Pfeife", "한국어": "호각",
+        "Tiếng Việt": "còi thám hiểm", "Italiano": "fischietto", "தமிழ்": "விசில்",
+        "Türkçe": "düdük", "Polski": "gwizdek"
+      }
+    },
+    {
+      "aliases": ["strains of ascension", "the strains of ascension", "curse of the abyss", "curse of abyss", "ascension curse", "curse"],
+      "meaning": "Strains of Ascension / Curse of the Abyss",
+      "names": {
+        "简体中文": "上升负荷", "English": "Strains of Ascension", "Español": "Maldición del Abismo",
+        "Русский": "Проклятие Бездны", "العربية": "لعنة الهاوية", "हिंदी": "एबिस का अभिशाप",
+        "Português": "Maldição do Abismo", "Bahasa Indonesia": "Kutukan Abyss", "日本語": "上昇負荷",
+        "Français": "Malédiction de l'Abysse", "Deutsch": "Fluch des Abyss", "한국어": "상승 부하",
+        "Tiếng Việt": "lời nguyền Vực Thẳm", "Italiano": "Maledizione dell'Abisso", "தமிழ்": "பாதாள சாபம்",
+        "Türkçe": "Abyss Laneti", "Polski": "Klątwa Otchłani"
+      }
+    },
+    {
+      "aliases": ["kms"],
+      "meaning": "/kms (server suicide/respawn command)",
+      "names": {
+        "简体中文": "自杀回城", "English": "/kms", "Español": "suicidarse (/kms)",
+        "Русский": "суицид (/kms)", "العربية": "/kms", "हिंदी": "/kms",
+        "Português": "/kms", "Bahasa Indonesia": "/kms", "日本語": "自決帰還 (/kms)",
+        "Français": "/kms", "Deutsch": "/kms", "한국어": "자살 귀환 (/kms)",
+        "Tiếng Việt": "lệnh tự sát", "Italiano": "/kms", "தமிழ்": "/kms",
+        "Türkçe": "/kms", "Polski": "/kms"
+      }
+    },
+    {
+      "aliases": ["reg"],
+      "meaning": "Reg (Made in Abyss character)",
+      "names": {
+        "简体中文": "雷古", "English": "Reg", "Español": "Reg",
+        "Русский": "Рег", "العربية": "ريغ", "हिंदी": "रेग",
+        "Português": "Reg", "Bahasa Indonesia": "Reg", "日本語": "レグ",
+        "Français": "Legu", "Deutsch": "Reg", "한국어": "레그",
+        "Tiếng Việt": "Reg", "Italiano": "Reg", "தமிழ்": "ரெக்",
+        "Türkçe": "Reg", "Polski": "Reg"
+      }
+    },
+    {
+      "aliases": ["riko"],
+      "meaning": "Riko (Made in Abyss character)",
+      "names": {
+        "简体中文": "莉可", "English": "Riko", "Español": "Riko",
+        "Русский": "Рико", "العربية": "ريكو", "हिंदी": "रिको",
+        "Português": "Riko", "Bahasa Indonesia": "Riko", "日本語": "リコ",
+        "Français": "Riko", "Deutsch": "Riko", "한국어": "리코",
+        "Tiếng Việt": "Riko", "Italiano": "Riko", "தமிழ்": "ரிக்கோ",
+        "Türkçe": "Riko", "Polski": "Riko"
+      }
+    },
+    {
+      "aliases": ["nanachi"],
+      "meaning": "Nanachi (Made in Abyss character)",
+      "names": {
+        "简体中文": "娜娜奇", "English": "Nanachi", "Español": "Nanachi",
+        "Русский": "Наначи", "العربية": "ناناتشي", "हिंदी": "नानाची",
+        "Português": "Nanachi", "Bahasa Indonesia": "Nanachi", "日本語": "ナナチ",
+        "Français": "Nanachi", "Deutsch": "Nanachi", "한국어": "나나치",
+        "Tiếng Việt": "Nanachi", "Italiano": "Nanachi", "தமிழ்": "நானாச்சி",
+        "Türkçe": "Nanachi", "Polski": "Nanachi"
+      }
+    },
+    {
+      "aliases": ["faputa"],
+      "meaning": "Faputa (Made in Abyss character)",
+      "names": {
+        "简体中文": "法普塔", "English": "Faputa", "Español": "Faputa",
+        "Русский": "Фапута", "العربية": "فابوتا", "हिंदी": "फापुता",
+        "Português": "Faputa", "Bahasa Indonesia": "Faputa", "日本語": "ファプタ",
+        "Français": "Faputa", "Deutsch": "Faputa", "한국어": "파푸타",
+        "Tiếng Việt": "Faputa", "Italiano": "Faputa", "தமிழ்": "ஃபாபுதா",
+        "Türkçe": "Faputa", "Polski": "Faputa"
+      }
+    },
+    {
+      "aliases": ["ozen"],
+      "meaning": "Ozen the Immovable (White Whistle)",
+      "names": {
+        "简体中文": "奥森", "English": "Ozen", "Español": "Ozen",
+        "Русский": "Одзэн", "العربية": "أوزين", "हिंदी": "ओज़ेन",
+        "Português": "Ozen", "Bahasa Indonesia": "Ozen", "日本語": "オーゼン",
+        "Français": "Ozen", "Deutsch": "Ozen", "한국어": "오젠",
+        "Tiếng Việt": "Ozen", "Italiano": "Ozen", "தமிழ்": "ஓசென்",
+        "Türkçe": "Ozen", "Polski": "Ozen"
+      }
+    },
+    {
+      "aliases": ["orb", "orb piercer", "orb piercers"],
+      "meaning": "Orb Piercer (deadly Layer 4 Abyssal creature)",
+      "names": {
+        "简体中文": "穿弹兽", "English": "Orb Piercer", "Español": "Perforador de Orbes",
+        "Русский": "Сферопронзатель", "العربية": "ثاقب الأجرام", "हिंदी": "ऑर्ब पियर्सर",
+        "Português": "Perfurador de Orbes", "Bahasa Indonesia": "Orb Piercer", "日本語": "タマウガチ",
+        "Français": "Perce-Orbe", "Deutsch": "Kugeldurchbohrer", "한국어": "타마우가치",
+        "Tiếng Việt": "Orb Piercer", "Italiano": "Orb Piercer", "தமிழ்": "ஆர்ப் பியர்சர்",
+        "Türkçe": "Orb Piercer", "Polski": "Orb Piercer"
+      }
+    },
+    {
+      "aliases": ["splitjaw"],
+      "meaning": "Splitjaw (Abyssal creature)",
+      "names": {
+        "简体中文": "裂颚兽", "English": "Splitjaw", "Español": "Splitjaw",
+        "Русский": "Расщеплённочелюстной", "العربية": "سبليتجو", "हिंदी": "स्प्लिटजॉ",
+        "Português": "Splitjaw", "Bahasa Indonesia": "Splitjaw", "日本語": "ベニクチナワ",
+        "Français": "Splitjaw", "Deutsch": "Splitjaw", "한국어": "베니쿠치나와",
+        "Tiếng Việt": "Splitjaw", "Italiano": "Splitjaw", "தமிழ்": "ஸ்பிலிட்ஜா",
+        "Türkçe": "Splitjaw", "Polski": "Splitjaw"
+      }
+    },
+    {
+      "aliases": ["titanjaw"],
+      "meaning": "Titanjaw (Abyssal creature)",
+      "names": {
+        "简体中文": "巨颚兽", "English": "Titanjaw", "Español": "Titanjaw",
+        "Русский": "Титаночелюсть", "العربية": "تايتنجو", "हिंदी": "टाइटंजॉ",
+        "Português": "Titanjaw", "Bahasa Indonesia": "Titanjaw", "日本語": "大蛇（タイタンジョー）",
+        "Français": "Titanjaw", "Deutsch": "Titanjaw", "한국어": "타이탄조",
+        "Tiếng Việt": "Titanjaw", "Italiano": "Titanjaw", "தமிழ்": "டைட்டன்ஜா",
+        "Türkçe": "Titanjaw", "Polski": "Titanjaw"
+      }
+    },
+    {
+      "aliases": ["corpse-weeper", "corpse-weaper", "corpse-weepers"],
+      "meaning": "Corpse-Weeper (mimicking Abyssal bird)",
+      "names": {
+        "简体中文": "泣尸鸟", "English": "Corpse-Weeper", "Español": "Llora-Cadáveres",
+        "Русский": "Трупоплач", "العربية": "باكي الجثث", "हिंदी": "कॉर्प्स-वीपर",
+        "Português": "Chora-Cadáveres", "Bahasa Indonesia": "Corpse-Weeper", "日本語": "ナキカバネ",
+        "Français": "Pleure-Cadavres", "Deutsch": "Leichenweiner", "한국어": "나키카바네",
+        "Tiếng Việt": "Corpse-Weeper", "Italiano": "Corpse-Weeper", "தமிழ்": "கார்ப்ஸ்-வீப்பர்",
+        "Türkçe": "Corpse-Weeper", "Polski": "Corpse-Weeper"
+      }
+    },
+    {
+      "aliases": ["nailong"],
+      "names": { "简体中文": "奶龙", "Tiếng Việt": "Nailong" }
+    },
+    {
+      "aliases": ["liyu"],
+      "names": { "简体中文": "鲤鱼", "Tiếng Việt": "cá chép" }
+    }
+  ]
+}

@@ -8,10 +8,17 @@ import obro1961.chatpatches.translate.ConfigStore;
 import obro1961.chatpatches.translate.ApiProvider;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public final class TranslationManager {
 
@@ -28,10 +35,100 @@ public final class TranslationManager {
     /** 源 id → 连续撞了几次限流（用来翻倍）。 */
     private static final java.util.Map<String, Integer> COOLDOWN_STREAK = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** 测试用：清空冷却状态。 */
+    /** 熔断器：连续失败次数与熔断截止时间（非 429 故障连续 3 次则熔断 30 秒）。 */
+    private static final java.util.Map<String, Integer> FAIL_STREAK = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, Long> CIRCUIT_UNTIL = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int CIRCUIT_THRESHOLD = 3;
+    private static final long CIRCUIT_OPEN_MS = 30_000L;
+
+    /** L1 译文内存 LRU 缓存（256 条 / 10 分钟 TTL）。 */
+    private record CacheEntry(String value, long expiresAt) {
+    }
+    private static final int L1_MAX = 256;
+    private static final long L1_TTL_MS = 10 * 60_000L;
+    private static final java.util.Map<String, CacheEntry> L1_CACHE = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, CacheEntry> eldest) {
+                    return size() > L1_MAX;
+                }
+            });
+
+    private static String l1Get(String key) {
+        CacheEntry e = L1_CACHE.get(key);
+        if (e == null) return null;
+        if (System.currentTimeMillis() > e.expiresAt()) {
+            L1_CACHE.remove(key);
+            return null;
+        }
+        return e.value();
+    }
+
+    private static void l1Put(String key, String value) {
+        if (value != null && !value.isBlank()) {
+            L1_CACHE.put(key, new CacheEntry(value, System.currentTimeMillis() + L1_TTL_MS));
+        }
+    }
+
+    /** 测试用：清空冷却与熔断状态。 */
     public static void resetCooldown() {
         COOLDOWN_UNTIL.clear();
         COOLDOWN_STREAK.clear();
+        FAIL_STREAK.clear();
+        CIRCUIT_UNTIL.clear();
+        L1_CACHE.clear();
+    }
+
+    public static boolean isCircuitOpen(String id) {
+        Long until = id == null ? null : CIRCUIT_UNTIL.get(id);
+        return until != null && until > System.currentTimeMillis();
+    }
+
+    private static void recordCircuitFailure(String id) {
+        int n = FAIL_STREAK.merge(id, 1, Integer::sum);
+        if (n >= CIRCUIT_THRESHOLD) {
+            CIRCUIT_UNTIL.put(id, System.currentTimeMillis() + CIRCUIT_OPEN_MS);
+            LOGGER.warn("[chatpatch] {} 连续失败 {} 次，触发熔断 {}ms", id, n, CIRCUIT_OPEN_MS);
+        }
+    }
+
+    private static void clearCircuit(String id) {
+        FAIL_STREAK.remove(id);
+        CIRCUIT_UNTIL.remove(id);
+    }
+
+    public static void resetCircuitBreakers() {
+        FAIL_STREAK.clear();
+        CIRCUIT_UNTIL.clear();
+        COOLDOWN_UNTIL.clear();
+        COOLDOWN_STREAK.clear();
+        LOGGER.info("[chatpatch] 已手动重置所有翻译源熔断与冷却状态");
+    }
+
+    public static String healthSummary() {
+        var cfg = ConfigStore.translate();
+        if (cfg == null || cfg.providers == null || cfg.providers.isEmpty()) {
+            return "无已配置翻译源";
+        }
+        long now = System.currentTimeMillis();
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        for (ApiProvider p : cfg.providers) {
+            if (p == null || !p.enabled || !p.canTranslate()) {
+                continue;
+            }
+            String id = p.name != null && !p.name.isBlank() ? p.name : "#" + p.slot;
+            Long cu = CIRCUIT_UNTIL.get(id);
+            Long cd = COOLDOWN_UNTIL.get(id);
+            if (cu != null && cu > now) {
+                parts.add(id + ": 熔断(" + ((cu - now + 999) / 1000) + "s)");
+            } else if (cd != null && cd > now) {
+                parts.add(id + ": 冷却(" + ((cd - now + 999) / 1000) + "s)");
+            } else {
+                parts.add(id + ": 正常");
+            }
+        }
+        parts.add("L1缓存: " + L1_CACHE.size() + "条");
+        return String.join(" | ", parts);
     }
 
     /** 这个源现在是不是还在冷却。 */
@@ -121,9 +218,13 @@ public final class TranslationManager {
                 // ★ 槽位号当 key（身份 ✓）；provider 的 id 传【显示名】✓ —— 日志里还是"在线/本地"这种人话 ✓
                 String key = String.valueOf(pc.slot);
                 String display = displayName(pc);
-                PROVIDERS.put(key, pc.isGetType()
-                        ? new SimpleGetProvider(display, pc)
-                        : new OpenAiCompatibleProvider(display, pc));
+                boolean isEdge = "edge".equalsIgnoreCase(pc.type)
+                        || (pc.baseUrl != null && pc.baseUrl.contains("edge.cognitive.microsofttranslator"));
+                PROVIDERS.put(key, isEdge
+                        ? new EdgeTranslateProvider(display, pc)
+                        : (pc.isGetType()
+                                ? new SimpleGetProvider(display, pc)
+                                : new OpenAiCompatibleProvider(display, pc)));
             }
         }
         active = cfg.activeProvider == null ? "" : cfg.activeProvider;
@@ -170,6 +271,33 @@ public final class TranslationManager {
      * 而那条消息正是 8 秒前进来的那一条）。
      */
     public static final long INBOUND_BUDGET_MS = 8000;
+
+    /**
+     * <b>免费兜底链预留的时间（毫秒）。</b>
+     *
+     * <p>主链（在线/本地/混元）最多用到 {@code 总预算 - reserve}，剩下的留给免费链。
+     * 不预留的话，主链一个慢请求就能把 8 秒吃光，免费链一次都轮不到 ——
+     * 表现就是"主链挂了就彻底不翻"，而不是"降级到免费源"。
+     */
+    public static final long FREE_RESERVE_MS = 4000L;
+
+    /**
+     * <b>错峰对冲参数。</b>
+     *
+     * <p>串行启动、并行等待、先到先得：
+     * <ul>
+     *   <li>{@link #HEDGE_STAGGER_MS} —— 上一个还没回，隔多久让下一个起跑（启动时<b>不取消</b>上一个）；</li>
+     *   <li>{@link #HEDGE_HARD_MS} —— 整条消息的硬上限，到点全部取消；入站/出站都是 12s；</li>
+     *   <li>{@link #HEDGE_MAX_INFLIGHT} —— 单条消息最多几个请求同时在飞。</li>
+     * </ul>
+     * 正常情况（bili ~1.3s）只发一个请求；只有卡住/失败才会启动下一个。
+     */
+    private static final long HEDGE_STAGGER_MS = 3000L;
+    private static final long HEDGE_HARD_MS = 12_000L;
+    private static final int HEDGE_MAX_INFLIGHT = 3;
+
+    /** 对冲专用池：Java 21 虚拟线程，provider 调用是阻塞 IO，不占固定平台线程。 */
+    private static final ExecutorService HEDGE_POOL = Executors.newVirtualThreadPerTaskExecutor();
 
     /**
      * <b>实际用的总预算 = 单次上限 + 4000ms 的降级余量</b>，夹在 {@code [INBOUND_BUDGET_MS, 20000]}。
@@ -265,92 +393,40 @@ public final class TranslationManager {
         TextProtector.Masked masked = TextProtector.mask(text);
         final String sendText = masked.masked();
         final String originalText = text;   // 校验时要用原始文本比对数字/长度
-
-        // ★ 总预算必须比单次上限大，否则第一次就能吃掉全部、降级链形同虚设（见 totalBudgetMs）
-        final long total = totalBudgetMs(base);
-        final long deadline = System.currentTimeMillis() + total;
-        for (String id : order()) {
-            TranslateProvider p = PROVIDERS.get(id);
-            // 语言能力不够就跳过（本地模型默认只认中/英/日），不浪费一次请求
-            ApiProvider cap = findProvider(cfg, id);
-            if (!LanguageSupport.supports(cap, cfg.targetLanguage)) {
-                // ★ 表即穷举：能力表里没有这一格 = 真翻不了，直接跳过，让降级链交给下一个
-                //   日志写清原因，排查"这句为什么没翻"时不用猜
-                LOGGER.info("[chatpatch] 跳过 {}：{}（目标 {}）", id,
-                        LanguageSupport.skipReason(cap, cfg.targetLanguage), cfg.targetLanguage);
-                continue;
-            }
-            if (p == null) {
-                continue;
-            }
-            // ★ §6.4 implemented=false：界面上保留、但代码不支持 → 跳过并写日志（别静默）
-            ApiProvider ap = ConfigStore.find(id);
-            if (ap != null && !ap.implemented) {
-                LOGGER.info("[chatpatch] {} 未实现（implemented=false），跳过", id);
-                continue;
-            }
-                if (ServiceWatchdog.isKnownDown(ap)) {
-                    LOGGER.info("[chatpatch] {} 已知连不上，跳过", id);
-                    continue;
-                }
-            if (!p.ready()) {
-                // ★ 说清为什么不可用（开关关着 / key 没填 / 端点没填）
-                //   旧代码在这里静默 continue —— 用户看到"配了却不生效"完全无从查起
-                LOGGER.info("[chatpatch] 跳过 {}：{}", id, OpenAiCompatibleProvider.readiness(ap));
-                continue;
-            }
-            if (isCoolingDown(id)) {
-                LOGGER.info("[chatpatch] {} 刚被限流，冷却中，跳过（R11）", id);
-                continue;
-            }
-            long budget = attemptBudget(deadline, base);
-            if (budget <= 0) {
-                LOGGER.warn("[chatpatch] 入站翻译总预算 {}ms 用完（单次上限 {}ms），不再降级",
-                        total, base);
-                break;
-            }
-            try {
-                long t0 = System.currentTimeMillis();
-                String raw = p.translate(sendText, cfg.sourceLanguage, cfg.targetLanguage, context, gm.hints(), null, budget);
-                long took = System.currentTimeMillis() - t0;
-                if (raw != null && !raw.isBlank()) {
-                    // 兜底：provider 那边已经用 orTimeout 限过时长了，但万一将来有人不理会给它的预算，
-                    // 迟到的译文也不该挂出去 —— 宁可这条不翻，也不要挂一条人来人往之后才出现的译文。
-                    if (took > budget + 250) {
-                        LOGGER.warn("[chatpatch] {} 迟到的译文（{}ms > 预算 {}ms），丢弃", id, took, budget);
-                        return null;
-                    }
-                    // ★ ① 回填占位符（缺一个就作废 —— 模型吃掉了内容）
-                    String out = TextProtector.restore(raw, masked.tokens());
-                    if (out == null) {
-                        LOGGER.warn("[chatpatch] {} 占位符回填失败，换下一个源", id);
-                        continue;
-                    }
-                    // ★ ② 六项质量校验（数字/脚本/长度/自我解释/退化重复）
-                    String verified = TranslationVerifier.checkAndLog(
-                            originalText, out, cfg.targetLanguage, id);
-                    if (verified == null) {
-                        LOGGER.warn("[chatpatch] {} 译文未通过校验，换下一个源", id);
-                        continue;
-                    }
-                    clearRateLimit(id);
-                    LOGGER.info("[chatpatch] {} 翻译成功 ({}ms)", id, took);
-                    return verified;
-                }
-                LOGGER.warn("[chatpatch] {} 返回空译文", id);
-            } catch (Exception ex) {
-                if (isRateLimited(ex)) {
-                    markRateLimited(id, cfg);
-                }
-                LOGGER.warn("[chatpatch] {} 失败: {}", id, ex.toString());
-                String lowerId = id.toLowerCase(java.util.Locale.ROOT);
-                if (lowerId.contains("mymemory")) {
-                    // 免费源共用一个反馈：最后一个免费源也失败，才提示“免费 API 全部不可用”
-                } else if (!lowerId.contains("bili") && !id.contains("免费")) {
-                }
+        final String cacheKey = "in|" + promptSourceLanguage(cfg.sourceLanguage) + "|" + cfg.targetLanguage + "|" + sendText;
+        String cached = l1Get(cacheKey);
+        if (cached != null) {
+            String restored = TextProtector.restore(cached, masked.tokens());
+            if (restored != null) {
+                return restored;
             }
         }
-        return null;
+
+        // ★★ 错峰对冲：串行启动、并行等待、先到先得。
+        //   正常情况（bili ~1.3s）只发一个请求；3s 没回才让下一个起跑，
+        //   启动下一个时【不取消】上一个；谁先返回合格译文谁赢，赢后才取消其余。
+        final String value = hedgedTranslate(order(), (id, budget) -> {
+            TranslateProvider p = PROVIDERS.get(id);
+            String raw = p.translate(sendText, promptSourceLanguage(cfg.sourceLanguage),
+                    cfg.targetLanguage, context, gm.hints(), null, budget);
+            if (raw == null || raw.isBlank()) {
+                LOGGER.warn("[chatpatch] {} 返回空译文", id);
+                return null;
+            }
+            String out = TextProtector.restore(raw, masked.tokens());
+            if (out == null) {
+                LOGGER.warn("[chatpatch] {} 占位符回填失败，换下一个源", id);
+                return null;
+            }
+            String verified = TranslationVerifier.checkAndLog(originalText, out, cfg.targetLanguage, id);
+            if (verified == null) {
+                LOGGER.warn("[chatpatch] {} 译文未通过校验，换下一个源", id);
+            } else {
+                l1Put(cacheKey, raw);
+            }
+            return verified;
+        }, promptSourceLanguage(cfg.sourceLanguage), cfg.targetLanguage, "入站");
+        return value;
     }
 
     /**
@@ -519,15 +595,25 @@ public final class TranslationManager {
      */
     public static String outgoingSource() {
         String s = ConfigStore.translate().outgoingSourceLanguage;
-        return (s == null || s.isBlank()) ? "auto" : s;
+        return (s == null || s.isBlank()) ? "auto" : promptSourceLanguage(s);
+    }
+
+    /**
+     * 发给 provider 的源语言：把界面上的「自动检测」归一成 {@code auto}。
+     *
+     * <p>配置里存的是中文标签「自动检测」，如果原样塞进提示词，模型看到的是
+     * "{@code The source language is 自动检测.}"；GET 型接口也拿不到可用的语言码。
+     * 这里统一成 {@code auto}，让 provider 走"自己识别"分支。
+     */
+    private static String promptSourceLanguage(String s) {
+        if (s == null || s.isBlank()) {
+            return "auto";
+        }
+        String t = s.trim();
+        return ("自动检测".equals(t) || "auto".equalsIgnoreCase(t)) ? "auto" : t;
     }
 
     public static String translateOutgoing(String text, String targetLanguage, List<String> extraHints) {
-        long base = Math.max(1000, ConfigStore.translate().timeoutMs);
-        // ★ 同入站：总预算必须大于单次上限，否则第一次就吃光、降级链形同虚设（见 budgetFor）
-        long total = outgoingBudgetMs(base);
-        long deadline = System.currentTimeMillis() + total;
-
         // ★★ 2026-10-20：简写提示改成【按这句话算】，不再把整张表塞进 prompt。
         //    Glossary.reverseHints 只在输入真的含「谢谢 / 欢迎回来 / 打得好…」时给 ty / wb / gg，
         //    最多 4 条 —— 模型没有"可罗列的清单"可抄，也就吐不出简写表。
@@ -549,90 +635,31 @@ public final class TranslationManager {
         final String sendText = masked.masked();
         final String originalText = text;
 
-        for (String id : outgoingOrder()) {
+        // ★★ 出站同样错峰对冲：串行启动、3s 阶梯、12s 硬上限、先到先得。
+        return hedgedTranslate(outgoingOrder(), (id, budget) -> {
             TranslateProvider p = PROVIDERS.get(id);
-            ApiProvider ap = ConfigStore.find(id);
-            if (ap != null && !ap.implemented) {
-                LOGGER.info("[chatpatch] {} 未实现（implemented=false），跳过出站", id);
-                continue;
+            String raw = p.translate(sendText, outgoingSource(), targetLanguage, List.of(), hints,
+                    outgoingStyle(), budget);
+            if (raw == null || raw.isBlank()) {
+                LOGGER.warn("[chatpatch] 出站 {} 返回空译文", id);
+                return null;
             }
-            // ★ 出站也要过能力表：目标语言是 English 时，混元能翻；但如果是越南语/日语，
-            //   本地小模型翻不了，必须交给云端 —— 和入站同一套判据（同一个坑不能只填一边）
-            if (ap != null && !LanguageSupport.supports(ap, targetLanguage)) {
-                LOGGER.info("[chatpatch] 跳过出站 {}：{}（目标 {}）", id,
-                        LanguageSupport.skipReason(ap, targetLanguage), targetLanguage);
-                continue;
+            String out = TextProtector.restore(raw, masked.tokens());
+            if (out == null) {
+                LOGGER.warn("[chatpatch] {} 出站占位符回填失败，换下一个源", id);
+                return null;
             }
-            if (p == null || !p.ready()) {
-                if (p != null) {
-                    LOGGER.info("[chatpatch] 跳过出站 {}：{}", id, OpenAiCompatibleProvider.readiness(ap));
-                }
-                continue;
+            if (ChatStudyPipeline.looksLikeAbbrevDump(originalText, out)) {
+                LOGGER.warn("[chatpatch] 出站译文疑似简写表本身，已丢弃并换源: {}", out);
+                return null;
             }
-            if (isCoolingDown(id)) {
-                LOGGER.info("[chatpatch] {} 出站：刚被限流，冷却中，跳过（R11）", id);
-                continue;
+            String verified = TranslationVerifier.checkAndLog(
+                    originalText, out, targetLanguage, "出站");
+            if (verified == null) {
+                LOGGER.warn("[chatpatch] 出站译文未通过校验，换下一个源");
             }
-            long budget = attemptBudget(deadline, base);
-            if (budget <= 0) {
-                LOGGER.warn("[chatpatch] 出站翻译总时限 {}ms 用完（单次上限 {}ms），不再降级",
-                        total, base);
-                break;
-            }
-            try {
-                long t0 = System.currentTimeMillis();
-                // ★ 每次调用现算 —— 必须这样：类加载时术语表还没读，
-                //   用那个静态常量的话简写清单永远是空的（只有兜底那十几个词）。
-                //
-                // ★★ 2026-10-13 修：源语言【不能用 "auto"】✗
-                //   用户实测：「我发出去的越南语叫我选择两个语言」——
-                //   查出来是 GET 型兜底源（mymemory）收到 auto 直接报错：
-                //     langpair=auto|en → 403 'AUTO' IS AN INVALID SOURCE LANGUAGE …
-                //   而它有时是 HTTP 200 + 正文一句「PLEASE SELECT TWO DISTINCT LANGUAGES」✗，
-                //   那句话被当成"译文"，直接发到公聊 ✗
-                //
-                //   现在源语言取自配置 ✓（outgoingSourceLanguage，越南语构建 = 越南语 ✓）——
-                //   GET 型接口用 langCode() 转成 vi/en/… ✓，不再有 auto ✓
-                //   （这本就是用户要的"严格按照配置文件"✗ 我之前漏了这一处）
-                String raw = p.translate(sendText, outgoingSource(), targetLanguage, List.of(), hints,
-                        outgoingStyle(), budget);
-                if (raw != null && !raw.isBlank()) {
-                    // ★ 回填占位符（出站同理：你打的 @名字 / 坐标 不该被翻）
-                    String out = TextProtector.restore(raw, masked.tokens());
-                    if (out == null) {
-                        LOGGER.warn("[chatpatch] {} 出站占位符回填失败，换下一个源", id);
-                        continue;
-                    }
-                    // ★ 六项质量校验
-                    // ★★ 2026-10-20：出站最后一道闸 —— 输出是"简写表本身"就当场丢弃。
-                    //
-                    //   提示词修好了也不代表模型一定听话（35B 免费源尤其）。这条不靠模型自觉：
-                    //   只要译文里大半是简写表里的词、而且数量明显不是一句话该有的样子，
-                    //   就判为"模型在背表"，换下一个源；全都不行就返回 null → 发原文。
-                    //   宁可发中文原文，也不能替用户在公聊刷 41 个缩写。
-                    if (ChatStudyPipeline.looksLikeAbbrevDump(originalText, out)) {
-                        LOGGER.warn("[chatpatch] 出站译文疑似简写表本身，已丢弃并换源: {}", out);
-                        continue;
-                    }
-                    // ★ 六项质量校验（数字/脚本/长度/自我解释/退化重复）
-                    String verified = TranslationVerifier.checkAndLog(
-                            originalText, out, targetLanguage, "出站");
-                    if (verified == null) {
-                        LOGGER.warn("[chatpatch] 出站译文未通过校验，换下一个源");
-                        continue;
-                    }
-                    clearRateLimit(id);
-                    LOGGER.info("[chatpatch] 出站翻译成功 {} ({}ms)", id, System.currentTimeMillis() - t0);
-                    return verified;
-                }
-            } catch (Exception ex) {
-                if (isRateLimited(ex)) {
-                    markRateLimited(id, ConfigStore.translate());
-                }
-                LOGGER.warn("[chatpatch] 出站翻译 {} 失败: {}", id, ex.toString());
-            }
-        }
-        return null;
+            return verified;
+        }, outgoingSource(), targetLanguage, "出站");
     }
 
     /**
@@ -644,10 +671,17 @@ public final class TranslationManager {
     private static List<String> outgoingOrder() {
         List<String> order = new ArrayList<>();
         String preferred = ConfigStore.translate().outgoingProvider;
-        if (preferred != null && !preferred.isBlank() && PROVIDERS.containsKey(preferred)) {
+        // 免费源不再置顶：免费链统一放在最后兜底（用户要求「免费 API 单独一条链」）。
+        if (preferred != null && !preferred.isBlank() && PROVIDERS.containsKey(preferred)
+                && !isFreeId(preferred)) {
             order.add(preferred);
         }
-        for (String id : order()) {
+        for (String id : primaryOrder()) {
+            if (!order.contains(id)) {
+                order.add(id);
+            }
+        }
+        for (String id : freeOrder()) {
             if (!order.contains(id)) {
                 order.add(id);
             }
@@ -685,20 +719,248 @@ public final class TranslationManager {
         }
         return null;
     }
-    private static List<String> order() {
-        List<String> order = new ArrayList<>();
-        if (active != null && !active.isBlank() && PROVIDERS.containsKey(active)) {
-            order.add(active);
+    /** 一次对冲尝试的结果。 */
+    private record Attempt(String id, String value, long took, String error) {
+    }
+
+    @FunctionalInterface
+    private interface HedgeCall {
+        String call(String id, long timeoutMs) throws Exception;
+    }
+
+    /**
+     * <b>错峰对冲执行器：串行启动、并行等待、先到先得。</b>
+     *
+     * <p>时间轴（阶梯 3s、硬上限 12s）：
+     * <pre>
+     * 0s   启动第 1 个
+     * 3s   还没回 → 启动第 2 个（第 1 个继续跑，不取消）
+     * 6s   还没回 → 启动第 3 个
+     * 3.6s 第 1 个回，合格 → 挂它，取消 2/3
+     * </pre>
+     *
+     * <p>失败/空/校验不过会<b>立即</b>触发下一个（不用等 3s）；正常情况（bili 1.3s）
+     * 只会发一个请求，不会因为对冲把日常请求量翻倍。
+     */
+    private static String hedgedTranslate(List<String> ids, HedgeCall call,
+                                          String sourceLanguage, String targetLanguage, String tag) {
+        if (ids == null || ids.isEmpty()) {
+            return null;
         }
-        // 自动顺序：在线（名字含“在线”）→ 本地 → 免费/内置（bili、mymemory 等）
-        List<String> rest = new ArrayList<>(PROVIDERS.keySet());
-        rest.sort((a, b) -> Integer.compare(rank(a), rank(b)));
-        for (String id : rest) {
-            if (!order.contains(id)) {
-                order.add(id);
+        TranslateConfig cfg = ConfigStore.translate();
+        long staggerMs = Math.max(200L, cfg.hedgeStaggerMs > 0 ? cfg.hedgeStaggerMs : HEDGE_STAGGER_MS);
+        long hardMs = Math.max(1000L, cfg.hedgeHardMs > 0 ? cfg.hedgeHardMs : HEDGE_HARD_MS);
+        int maxInflight = Math.max(1, Math.min(8, cfg.hedgeMaxInflight > 0 ? cfg.hedgeMaxInflight : HEDGE_MAX_INFLIGHT));
+        long hardDeadline = System.currentTimeMillis() + hardMs;
+        CompletionService<Attempt> cs = new ExecutorCompletionService<>(HEDGE_POOL);
+        List<Future<Attempt>> futures = new ArrayList<>();
+        int next = 0;
+        int inFlight = 0;
+        long lastLaunch = 0L;
+        while (true) {
+            long now = System.currentTimeMillis();
+            if (now >= hardDeadline) {
+                break;
+            }
+            // 启动：空转时立刻；有在飞时等满 staggerMs 阶梯；单条最多 maxInflight 个在飞
+            while (next < ids.size() && inFlight < maxInflight) {
+                if (inFlight > 0 && now - lastLaunch < staggerMs) {
+                    break;
+                }
+                final String id = ids.get(next++);
+                String skip = hedgeSkipReason(id, sourceLanguage, targetLanguage);
+                if (skip != null) {
+                    LOGGER.info("[chatpatch] {} 跳过 {}：{}", tag, id, skip);
+                    continue;
+                }
+                final long budget = Math.max(1000L, hardDeadline - now);
+                futures.add(cs.submit(() -> {
+                    long t0 = System.currentTimeMillis();
+                    try {
+                        String v = call.call(id, budget);
+                        return new Attempt(id, v, System.currentTimeMillis() - t0,
+                                v == null ? "空/校验不过" : null);
+                    } catch (Exception ex) {
+                        if (isRateLimited(ex)) {
+                            markRateLimited(id, ConfigStore.translate());
+                        } else {
+                            recordCircuitFailure(id);
+                        }
+                        return new Attempt(id, null, System.currentTimeMillis() - t0, ex.toString());
+                    }
+                }));
+                inFlight++;
+                lastLaunch = System.currentTimeMillis();
+                now = lastLaunch;
+            }
+            if (inFlight == 0) {
+                if (next >= ids.size()) {
+                    break;
+                }
+                continue;
+            }
+            long wait = Math.min(hardDeadline - now, lastLaunch + staggerMs - now);
+            if (wait <= 0) {
+                wait = 1;
+            }
+            Future<Attempt> done;
+            try {
+                done = cs.poll(wait, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            if (done == null) {
+                continue; // 到阶梯点，下一轮启动下一个
+            }
+            inFlight--;
+            Attempt a;
+            try {
+                a = done.get();
+            } catch (Exception e) {
+                continue;
+            }
+            if (a != null && a.value() != null) {
+                LOGGER.info("[chatpatch] {} 翻译成功 {} ({}ms)", tag, a.id(), a.took());
+                clearRateLimit(a.id());
+                clearCircuit(a.id());
+                for (Future<Attempt> f : futures) {
+                    f.cancel(true);
+                }
+                return a.value();
+            }
+            if (a != null) {
+                LOGGER.warn("[chatpatch] {} {} 失败/无效 ({}ms)：{}", tag, a.id(), a.took(), a.error());
+            }
+            // 失败立刻允许起下一个，不用等满 staggerMs
+            lastLaunch = System.currentTimeMillis() - staggerMs;
+        }
+        for (Future<Attempt> f : futures) {
+            f.cancel(true);
+        }
+        LOGGER.warn("[chatpatch] {} 全部源在 {}ms 内没有合格译文", tag, hardMs);
+        return null;
+    }
+
+    /** 启动前检查：返回 null 表示可以发，否则是跳过原因。 */
+    private static String hedgeSkipReason(String id, String sourceLanguage, String targetLanguage) {
+        TranslateProvider p = PROVIDERS.get(id);
+        if (p == null) {
+            return "provider 不存在";
+        }
+        ApiProvider ap = ConfigStore.find(id);
+        if (ap == null) {
+            return "配置缺失";
+        }
+        if (!ap.implemented) {
+            return "未实现（implemented=false）";
+        }
+        if (!LanguageSupport.supports(ap, sourceLanguage, targetLanguage)) {
+            return LanguageSupport.skipReason(ap, sourceLanguage, targetLanguage);
+        }
+        if (ServiceWatchdog.isKnownDown(ap)) {
+            return "已知连不上";
+        }
+        if (!p.ready()) {
+            String why = OpenAiCompatibleProvider.readiness(ap);
+            return why == null ? "未就绪" : why;
+        }
+        if (isCoolingDown(id)) {
+            return "刚被限流，冷却中";
+        }
+        if (isCircuitOpen(id)) {
+            return "连续失败熔断中";
+        }
+        return null;
+    }
+
+    /**
+     * <b>完整链 = 主链 + 免费兜底链。</b>
+     *
+     * <p>主链：{@code activeProvider}（仅当它不是免费源）+ 其余非免费源，按 rank 排。
+     * 免费链：固定 <b>免费槽 1（自定义）→ bili → mymemory</b>，不参与 rank 排序。
+     * 空着/未启用的免费槽不会进 {@link #PROVIDERS}，自然不算入链条。
+     */
+    private static List<String> order() {
+        List<String> out = new ArrayList<>(primaryOrder());
+        for (String id : freeOrder()) {
+            if (!out.contains(id)) {
+                out.add(id);
             }
         }
-        return order;
+        return out;
+    }
+
+    /** 主链：在线 / 本地 / 混元等非免费源。 */
+    private static List<String> primaryOrder() {
+        List<String> out = new ArrayList<>();
+        if (active != null && !active.isBlank() && PROVIDERS.containsKey(active) && !isFreeId(active)) {
+            out.add(active);
+        }
+        List<String> rest = new ArrayList<>();
+        for (String id : PROVIDERS.keySet()) {
+            if (!isFreeId(id)) {
+                rest.add(id);
+            }
+        }
+        rest.sort(Comparator.comparingInt(TranslationManager::rank));
+        for (String id : rest) {
+            if (!out.contains(id)) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 免费兜底链：<b>1 → 2 → 3</b>。
+     *
+     * <p>1 = 自定义免费槽（名字/标题含「免费槽位」），2 = bili，3 = mymemory；
+     * 同一档有多条时按槽位号排。空槽、disabled、没填地址的不会进 {@link #PROVIDERS}，
+     * 所以「API 1 空着」时这条链实际就是 bili → mymemory。
+     */
+    private static List<String> freeOrder() {
+        List<ApiProvider> free = new ArrayList<>();
+        for (String id : PROVIDERS.keySet()) {
+            ApiProvider ap = ConfigStore.find(id);
+            if (ap != null && looksFree(ap)) {
+                free.add(ap);
+            }
+        }
+        free.sort(Comparator.comparingInt(TranslationManager::freeRank)
+                .thenComparingInt(ap -> ap.slot));
+        List<String> out = new ArrayList<>();
+        for (ApiProvider ap : free) {
+            String key = String.valueOf(ap.slot);
+            if (PROVIDERS.containsKey(key) && !out.contains(key)) {
+                out.add(key);
+            }
+        }
+        return out;
+    }
+
+    /** 免费链内的固定档位：自定义槽 1 / bili 2 / google 3 / edge 4 / mymemory 5。 */
+    private static int freeRank(ApiProvider p) {
+        String s = (nz(p.title) + " " + nz(p.name)).toLowerCase(java.util.Locale.ROOT);
+        if (s.contains("bili") || nz(p.baseUrl).contains("index-translate")) {
+            return 2;
+        }
+        if (s.contains("google") || nz(p.endpoint).contains("googleapis")) {
+            return 3;
+        }
+        if (s.contains("edge") || nz(p.baseUrl).contains("edge.cognitive")) {
+            return 4;
+        }
+        if (s.contains("mymemory")) {
+            return 5;
+        }
+        return 1;
+    }
+
+    /** 这条 id 是不是免费链成员。 */
+    private static boolean isFreeId(String id) {
+        ApiProvider ap = ConfigStore.find(id);
+        return ap != null && looksFree(ap);
     }
 
     /**
@@ -725,7 +987,7 @@ public final class TranslationManager {
         if (s.contains("本地") || s.contains("local")) {
             return 1;
         }
-        if (s.contains("bili") || s.contains("mymemory") || s.contains("免费")) {
+        if (s.contains("bili") || s.contains("mymemory") || s.contains("google") || s.contains("edge") || s.contains("免费")) {
             return 2;
         }
         return 3;
@@ -735,7 +997,7 @@ public final class TranslationManager {
         return s == null ? "" : s;
     }
 
-    /** 取一条 provider 背后的配置（两个实现都把 cfg 存在字段里 ✓）。 */
+    /** 取一条 provider 背后的配置（各实现都把 cfg 存在字段里 ✓）。 */
     private static ApiProvider providerCfg(TranslateProvider p) {
         if (p instanceof OpenAiCompatibleProvider) {
             return ((OpenAiCompatibleProvider) p).cfg;
@@ -743,16 +1005,19 @@ public final class TranslationManager {
         if (p instanceof SimpleGetProvider) {
             return ((SimpleGetProvider) p).cfg;
         }
+        if (p instanceof EdgeTranslateProvider) {
+            return ((EdgeTranslateProvider) p).cfg;
+        }
         return null;
     }
 
-    /** 这条源是不是"免费源"（bili / mymemory / 免费槽位…）—— 免费 API 总开关用它 ✓。 */
+    /** 这条源是不是"免费源"（bili / mymemory / google / edge / 免费槽位…）—— 免费 API 总开关用它 ✓。 */
     public static boolean looksFree(ApiProvider pc) {
         if (pc == null) {
             return false;
         }
         String nm = (nz(pc.title) + " " + nz(pc.name)).toLowerCase(java.util.Locale.ROOT);
-        return nm.contains("bili") || nm.contains("mymemory") || nm.contains("免费");
+        return nm.contains("bili") || nm.contains("mymemory") || nm.contains("google") || nm.contains("edge") || nm.contains("免费");
     }
 
     /**

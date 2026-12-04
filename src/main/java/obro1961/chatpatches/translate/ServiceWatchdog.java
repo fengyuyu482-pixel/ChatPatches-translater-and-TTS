@@ -132,6 +132,19 @@ public final class ServiceWatchdog {
                     obro1961.chatpatches.util.I18n.tr("chatstudy.notice.unconfigured"));
             return;
         }
+        // ★ 翻译源还要过 readiness：端口通 ≠ 能用。
+        //   DeepSeek 空 key 时 api.deepseek.com:443 是通的，旧逻辑会报「已连接」，
+        //   但降级链因为缺 key 每次都跳过它 —— 两处判据必须一致，否则就是"显示连上、实际不翻"。
+        if (ref.key().startsWith("translate.")) {
+            String why = OpenAiCompatibleProvider.readiness(p);
+            if (why != null) {
+                MISSING.add(key);
+                OFFLINE.add(key);
+                ServiceFeedback.cantReach(key, name,
+                        obro1961.chatpatches.util.I18n.tr("chatstudy.notice.unconfigured") + "：" + why);
+                return;
+            }
+        }
         if (reachable(p)) {
             ONLINE.add(key);
             OFFLINE.remove(key);

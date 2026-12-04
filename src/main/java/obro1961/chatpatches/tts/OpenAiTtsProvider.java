@@ -5,10 +5,10 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import obro1961.chatpatches.translate.ApiProvider;
 import obro1961.chatpatches.translate.ConfigStore;
+import obro1961.chatpatches.translate.OpenAiCompatibleProvider;
 import obro1961.chatpatches.translate.ProbeResult;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -29,11 +29,7 @@ import java.util.Map;
  */
 public class OpenAiTtsProvider implements TtsProvider {
 
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
+    private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
 
     private final ApiProvider cfg;
 
@@ -88,22 +84,27 @@ public class OpenAiTtsProvider implements TtsProvider {
         }
         if (cfg.extraBody != null) {
             for (Map.Entry<String, Object> e : cfg.extraBody.entrySet()) {
-                body.add(e.getKey(), GSON.toJsonTree(e.getValue()));
+                body.add(e.getKey(), gson.toJsonTree(e.getValue()));
             }
         }
 
         String base = trimSlash(cfg.baseUrl);
-        // 地址已带 /v1 就直接接 /audio/speech，否则补 /v1（Kokoro / piper_server / OpenAI 官方都这样）
-        String speechUrl = base.endsWith("/v1") ? base + "/audio/speech" : base + "/v1/audio/speech";
-        HttpRequest req = HttpRequest.newBuilder(URI.create(speechUrl))
+        // 地址已带 /audio/speech 直接用；已带 /v1 接 /audio/speech；否则补 /v1/audio/speech
+        String speechUrl = base.endsWith("/audio/speech") ? base
+                : (base.endsWith("/v1") ? base + "/audio/speech" : base + "/v1/audio/speech");
+        HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(speechUrl))
                 .timeout(Duration.ofMillis(timeout))
-                .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + (cfg.apiKey == null ? "" : cfg.apiKey))
-                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body)))
+                .header("Content-Type", "application/json");
+        if (cfg.apiKey != null && !cfg.apiKey.isBlank()) {
+            rb.header("Authorization", "Bearer " + cfg.apiKey.trim());
+        }
+        HttpRequest req = rb
+                .POST(HttpRequest.BodyPublishers.ofString(gson.toJson(body)))
                 .build();
 
         // ★ 注意收的是字节数组（音频），不是字符串
-        HttpResponse<byte[]> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
+        HttpResponse<byte[]> resp = OpenAiCompatibleProvider.sendBounded(
+                OpenAiCompatibleProvider.sharedHttp(), req, HttpResponse.BodyHandlers.ofByteArray(), timeout);
         if (resp.statusCode() / 100 != 2) {
             String msg = new String(resp.body(), java.nio.charset.StandardCharsets.UTF_8);
             throw new IllegalStateException("HTTP " + resp.statusCode() + " "

@@ -71,7 +71,8 @@ public final class SpeechPipeline {
 
         // 整句引擎：不切段，直接用主语言发一次
         if (!caps.segment() || segs.size() <= 1) {
-            String lang = (hintLang != null && caps.supports(hintLang)) ? hintLang : dominantLang(segs);
+            String normHint = EngineCaps.normalizeLangCode(hintLang);
+            String lang = (normHint != null && caps.supports(normHint)) ? normHint : dominantLang(segs);
             try {
                 byte[] pcm = AudioUtil.toPcm24k(synth.synth(text, lang));
                 return pcm == null || pcm.length == 0 ? Result.failed() : Result.ok(pcm);
@@ -129,6 +130,8 @@ public final class SpeechPipeline {
         return Result.ok(AudioUtil.concat(parts));
     }
 
+    private static final ExecutorService SEGMENT_POOL = Executors.newVirtualThreadPerTaskExecutor();
+
     /** 按并发度收集各段 PCM（保持原顺序，段间 60ms）。 */
     private static List<byte[]> collect(List<SpeechSegmenter.Segment> segs, int concurrency, Synth synth) {
         List<byte[]> parts = new ArrayList<>();
@@ -145,24 +148,27 @@ public final class SpeechPipeline {
             return parts;
         }
 
-        ExecutorService pool = Executors.newFixedThreadPool(n);
-        try {
-            List<Future<byte[]>> futures = new ArrayList<>();
-            for (SpeechSegmenter.Segment s : segs) {
-                futures.add(pool.submit(() -> safe(s, synth)));
-            }
-            for (Future<byte[]> f : futures) {
+        java.util.concurrent.Semaphore sem = new java.util.concurrent.Semaphore(n);
+        List<Future<byte[]>> futures = new ArrayList<>();
+        for (SpeechSegmenter.Segment s : segs) {
+            futures.add(SEGMENT_POOL.submit(() -> {
+                sem.acquire();
                 try {
-                    byte[] pcm = f.get();
-                    if (pcm != null) {
-                        parts.add(pcm);
-                        parts.add(AudioUtil.silence(60));
-                    }
-                } catch (Exception ignored) {
+                    return safe(s, synth);
+                } finally {
+                    sem.release();
                 }
+            }));
+        }
+        for (Future<byte[]> f : futures) {
+            try {
+                byte[] pcm = f.get();
+                if (pcm != null) {
+                    parts.add(pcm);
+                    parts.add(AudioUtil.silence(60));
+                }
+            } catch (Exception ignored) {
             }
-        } finally {
-            pool.shutdownNow();
         }
         return parts;
     }

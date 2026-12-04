@@ -588,9 +588,25 @@ public final class ChatStudyBridge {
         String body = ChatStudyPipeline.plain(
                 ChatStudyPipeline.stripTimestamp(modified.getString()));
 
+        // ★ 入口统一解析说话人（UUID -> ClickEvent -> 文本/Tab 反查），全模组共用这一份权威身份
+        com.mojang.authlib.GameProfile initialProfile = null;
+        if (uuid != null && !uuid.isBlank()) {
+            try {
+                initialProfile = new com.mojang.authlib.GameProfile(
+                        java.util.UUID.fromString(uuid), speaker == null ? "" : speaker);
+            } catch (IllegalArgumentException ignored) {}
+        }
+        var resolved = obro1961.chatpatches.util.SenderResolver.resolve(modified, initialProfile);
+        if ((uuid == null || uuid.isBlank()) && resolved.uuid() != null) {
+            uuid = resolved.uuid().toString();
+        }
+        String resolvedSpeaker = (resolved.realName() != null && !resolved.realName().isBlank())
+                ? resolved.realName()
+                : speaker;
+
         // ★ 这条是不是"我刚翻译发出的那句"的回显？是就把它改造成「中文 + ↳ 英文」，
         //   并从这里返回（不落盘、不翻译、不朗读 —— 它是我自己说的话，不是新消息）。
-        if (rewriteOwnEcho(modified, speaker, content, body)) {
+        if (rewriteOwnEcho(modified, resolvedSpeaker, content, body)) {
             return;
         }
 
@@ -598,12 +614,11 @@ public final class ChatStudyBridge {
         //   click_event = run_command: /mia profile <玩家>。
         //   名字里有没有空格 / emoji / 全角字母 / 数学粗斜体，都影响不了这个信号。
         String compJson = componentJson(modified);
-        String kind = ChatStudyPipeline.classifyMessage(type, speaker, body,
+        String kind = ChatStudyPipeline.classifyMessage(type, resolved.uuid() != null ? resolvedSpeaker : speaker, body,
                 ChatStudyPipeline.looksLikePlayerChat(compJson));
 
-        // 抠名字：判成玩家聊天、但按常规规则抠不出名字时，用「第一个冒号之前」的宽松规则
-        // （MIA 允许名字带空格：🍁𝓐𝔂𝓪 𝓦𝓮𝓷𝓦𝓮𝓷🍁、aya wenwen）
-        String who = speaker;
+        // 权威说话人：优先用 SenderResolver 解析出的真实 MC ID；若仍为空且是聊天消息，再宽松抠首段
+        String who = resolvedSpeaker;
         if ((who == null || who.isBlank()) && ChatStudyPipeline.isChat(kind)) {
             who = ChatStudyPipeline.speakerAllowSpaces(body);
         }
@@ -612,6 +627,7 @@ public final class ChatStudyBridge {
         String source = obro1961.chatpatches.pipeline.SelfMessages.isSelf(modified.getString())
                 ? obro1961.chatpatches.chatlog.LogEntry.SOURCE_MOD
                 : obro1961.chatpatches.chatlog.LogEntry.SOURCE_SERVER;
+        obro1961.chatpatches.util.SenderResolver.recordHint(modified.getString(), uuid, who);
         pipeline.onIncoming(modified, new ChatStudyPipeline.Incoming(
                 kind, timeStr(time), who, content, modified.getString(), compJson, uuid, source));
     }
@@ -706,7 +722,7 @@ public final class ChatStudyBridge {
      */
     private static void recordTranslation(String timeStr, String translation, int refSeq) {
         try {
-            String lang = ConfigStore.translate() == null ? null : ConfigStore.translate().targetLanguage;
+            String lang = ConfigStore.translate() == null ? null : obro1961.chatpatches.translate.GlossaryPack.canonicalLang(ConfigStore.translate().targetLanguage);
             store.append(SESSION_DAY, currentPlace,
                     ChatStudyPipeline.translationEntry(timeStr, translation, refSeq, lang));
         } catch (IOException e) {
@@ -891,9 +907,29 @@ public final class ChatStudyBridge {
      */
     /** lastSeq 回写节流（每 ~5 秒最多一次）。 */
     private static long lastSeqSavedAt = 0L;
+    private static long lastPlayerSyncMs = 0L;
+
+    private static void syncFollowMcLanguage() {
+        var t = ConfigStore.translate();
+        if (t == null || !"follow_mc".equals(t.languageSyncMode)) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getLanguageManager() == null) return;
+        String mcLang = mc.getLanguageManager().getSelected();
+        if (mcLang != null && !mcLang.isBlank() && (!mcLang.equals(t.targetLanguage) || !mcLang.equals(t.outgoingSourceLanguage))) {
+            t.targetLanguage = mcLang;
+            t.outgoingSourceLanguage = mcLang;
+            ConfigStore.saveTranslate();
+        }
+    }
 
     public static void tick() {
         persistLastSeq();
+        long now = System.currentTimeMillis();
+        if (now - lastPlayerSyncMs >= 5000L) {
+            lastPlayerSyncMs = now;
+            syncOnlinePlayers();
+            syncFollowMcLanguage();
+        }
         if (OPS.isEmpty()) {
             flushRescale();
             return;
@@ -934,6 +970,23 @@ public final class ChatStudyBridge {
     }
 
     /** 把当前最大 seq 回写到 5-record.json（节流 5 秒，避免每条消息写配置）。 */
+    private static void syncOnlinePlayers() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.getConnection() == null) {
+                return;
+            }
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (var info : mc.getConnection().getOnlinePlayers()) {
+                if (info != null && info.getProfile() != null && info.getProfile().name() != null) {
+                    names.add(info.getProfile().name());
+                }
+            }
+            obro1961.chatpatches.translate.TextProtector.setOnlinePlayers(names);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void persistLastSeq() {
         if (store == null) {
             return;
@@ -1223,17 +1276,17 @@ public final class ChatStudyBridge {
         if (!c.enabled || !c.translateOutgoing) {
             return false;
         }
-        String[] parts = ChatStudyPipeline.splitChannelCommand(command, c.channelCommands);
+        String[] parts = ChatStudyPipeline.splitOutgoingCommand(command, c.channelCommands, c.whisperCommands);
         if (parts == null) {
             return false;
         }
-        return ChatStudyPipeline.needsOutgoingTranslation(parts[1]);
+        return ChatStudyPipeline.needsOutgoingTranslation(parts[1], c.outgoingSourceLanguage);
     }
 
     /** 拦下频道命令后：翻译命令词之后的正文，再把整条命令重发出去。 */
     public static void sendTranslatedCommand(String command) {
-        String[] parts = ChatStudyPipeline.splitChannelCommand(
-                command, ConfigStore.translate().channelCommands);
+        String[] parts = ChatStudyPipeline.splitOutgoingCommand(
+                command, ConfigStore.translate().channelCommands, ConfigStore.translate().whisperCommands);
         if (parts == null) {
             return;
         }
@@ -1273,10 +1326,82 @@ public final class ChatStudyBridge {
         sendTranslated(original, null);
     }
 
+    /** 异步仅翻译不发送（供「回车预览」使用）。 */
+    public static void previewOutgoingAsync(String original, java.util.function.Consumer<String> callback) {
+        if (!ready() || callback == null) {
+            if (callback != null) callback.accept(original);
+            return;
+        }
+        final ExecutorService ex = outgoingWorker != null ? outgoingWorker : worker;
+        ex.execute(() -> {
+            String out = original;
+            try {
+                out = pipeline.outgoing(original);
+            } catch (Exception e) {
+                ChatPatches.LOGGER.warn("[chatpatch] 预览翻译失败: {}", e.toString());
+            }
+            callback.accept(out);
+        });
+    }
+
+    /** 发送已经预览确认的译文，并完成与 sendTranslated 完全一致的防环与回显登记。 */
+    public static void sendPretranslated(String original, String out) {
+        if (!ready() || out == null || out.isBlank()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            try {
+                if (mc.player != null) {
+                    if (SELF_SENDING.size() < SELF_SENDING_MAX) {
+                        SELF_SENDING.add(out);
+                    }
+                    if (!out.equals(original) && PENDING_OUTGOING.size() < PENDING_OUTGOING_MAX) {
+                        PENDING_OUTGOING.put(out, original);
+                    }
+                    mc.player.connection.sendChat(out);
+                }
+                if (!out.equals(original) && SELF_TRANSLATED_SENT.size() < SELF_TRANSLATED_SENT_MAX) {
+                    SELF_TRANSLATED_SENT.put(out, original);
+                }
+            } catch (Exception e) {
+                ChatPatches.LOGGER.warn("[chatpatch] 发送预览译文失败: {}", e.toString());
+            }
+        });
+    }
+
     /**
      * @param commandHead {@code null} = 走普通聊天（{@code sendChat}）；
      *                    否则是频道命令词，发成 {@code head + " " + 英文}
      */
+    /** 发送已经预览确认的命令译文（如 /msg Bob ... 或 /g ...），只替换正文部分。 */
+    public static void sendPretranslatedCommand(String cmdPrefix, String fullInput, String originalBody, String outBody) {
+        if (!ready() || cmdPrefix == null || outBody == null || outBody.isBlank()) {
+            return;
+        }
+        final String toSend = cmdPrefix + " " + outBody;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            try {
+                if (mc.player != null) {
+                    if (SELF_SENDING.size() < SELF_SENDING_MAX) {
+                        SELF_SENDING.add(toSend);
+                    }
+                    if (mc.gui != null && fullInput != null && !fullInput.isBlank()) {
+                        mc.gui.getChat().addRecentChat(fullInput);
+                    }
+                    mc.player.connection.sendCommand(toSend);
+                    recordOutgoingPair(originalBody, toSend);
+                }
+                if (!outBody.equals(originalBody) && SELF_TRANSLATED_SENT.size() < SELF_TRANSLATED_SENT_MAX) {
+                    SELF_TRANSLATED_SENT.put(outBody, originalBody);
+                }
+            } catch (Exception e) {
+                ChatPatches.LOGGER.warn("[chatpatch] 发送预览命令译文失败: {}", e.toString());
+            }
+        });
+    }
+
     private static void sendTranslated(String original, String commandHead) {
         if (!ready()) {
             return;
@@ -1301,7 +1426,8 @@ public final class ChatStudyBridge {
                                     && PENDING_OUTGOING.size() < PENDING_OUTGOING_MAX) {
                                 PENDING_OUTGOING.put(out, original);
                             }
-                            mc.player.connection.sendChat(out);
+                            if (mc.gui != null) { mc.gui.getChat().addRecentChat(original); }
+                    mc.player.connection.sendChat(out);
                         } else {
                             mc.player.connection.sendCommand(toSend);
                             // 命令走 ALLOW_COMMAND，不经过 CHAT 事件 → 这里直接写双记录
@@ -1376,9 +1502,11 @@ public final class ChatStudyBridge {
         try {
             String now = TIME.format(LocalDateTime.now());
             LogEntry out = LogEntry.outgoing(now, currentPlace, original);
+            out.lang = ConfigStore.translate() == null
+                    ? null : obro1961.chatpatches.translate.GlossaryPack.canonicalLang(ConfigStore.translate().outgoingSourceLanguage);
             int seq = store.append(SESSION_DAY, currentPlace, out);
             String lang = ConfigStore.translate() == null
-                    ? null : ConfigStore.translate().outgoingTargetLanguage;
+                    ? null : obro1961.chatpatches.translate.GlossaryPack.canonicalLang(ConfigStore.translate().outgoingTargetLanguage);
             store.append(SESSION_DAY, currentPlace,
                     ChatStudyPipeline.translationEntry(now, sent, seq, lang));
             ChatPatches.LOGGER.info("[chatpatch] 出站双记录：原文=[{}] 实际发出=[{}]", original, sent);
@@ -1516,14 +1644,19 @@ public final class ChatStudyBridge {
             //
             //   ★ M2b 之后：新写入的译文带 refSeq，必须按 seq 查；只有旧文件才用行号。
             //     两套编号不能混用 —— seq=1 的第一条消息可能是文件第 2 行（前面有 session 头）。
-            java.util.Map<String, String> trBySeq = new java.util.HashMap<>();   // 键 = 日期#seq（seq 按天重置，不能只用 seq）
+            String currentTarget = ConfigStore.translate() == null ? "" : obro1961.chatpatches.translate.GlossaryPack.canonicalLang(ConfigStore.translate().targetLanguage);
+            java.util.Map<String, String> trBySeq = new java.util.HashMap<>();   // 键 = 日期#seq（保留所有已存译文，不筛选丢弃；同 seq 多语种时优先当前语言）
             for (ChatLogStore.Line l : lines) {
                 LogEntry t = l.entry();
                 if (!"translation".equals(t.type) || t.text == null) {
                     continue;
                 }
                 if (t.refSeq != null) {
-                    trBySeq.putIfAbsent(obro1961.chatpatches.chatlog.RecordConfig.pairKey(l.day(), t.refSeq), t.text);
+                    String pk = obro1961.chatpatches.chatlog.RecordConfig.pairKey(l.day(), t.refSeq);
+                    String tLang = t.lang == null ? "" : obro1961.chatpatches.translate.GlossaryPack.canonicalLang(t.lang);
+                    if (!trBySeq.containsKey(pk) || (!currentTarget.isEmpty() && currentTarget.equals(tLang))) {
+                        trBySeq.put(pk, t.text);
+                    }
                 }
             }
 
@@ -1641,8 +1774,11 @@ public final class ChatStudyBridge {
             }
             ChatStudyPipeline.Parsed parsed = ChatStudyPipeline.parse(null, body);
             String content = parsed.content() == null ? "" : parsed.content().trim();
+            // 右键翻译是兜底入口：哪怕是被屏蔽的系统消息/公告，parse 切不出正文时直接用整行 body 翻译
             if (content.isEmpty()) {
-                ChatPatches.LOGGER.info("[chatpatch] 翻译这条：没解析出内容，忽略");
+                content = body.trim();
+            }
+            if (content.isEmpty()) {
                 return;
             }
             // ★ 两条守卫（用户实测：「一句话已经翻译了，会出两次」）：

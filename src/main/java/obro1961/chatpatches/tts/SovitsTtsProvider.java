@@ -2,10 +2,10 @@ package obro1961.chatpatches.tts;
 
 import com.google.gson.JsonObject;
 import obro1961.chatpatches.translate.ApiProvider;
+import obro1961.chatpatches.translate.OpenAiCompatibleProvider;
 import obro1961.chatpatches.translate.ProbeResult;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -25,10 +25,6 @@ import java.time.Duration;
  * </ul>
  */
 public class SovitsTtsProvider implements TtsProvider {
-
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
 
     private final ApiProvider cfg;
 
@@ -60,7 +56,11 @@ public class SovitsTtsProvider implements TtsProvider {
     public byte[] synthesize(String text, String langHint) throws Exception {
         String textLang = extra("text_lang");
         if (textLang.isBlank() || "auto".equalsIgnoreCase(textLang)) {
-            textLang = "en".equalsIgnoreCase(langHint) ? "en" : "zh";
+            String norm = EngineCaps.normalizeLangCode(langHint);
+            textLang = switch (norm == null ? "" : norm) {
+                case "en", "ja", "ko", "yue" -> norm;
+                default -> "zh";
+            };
         }
         String promptLang = extra("prompt_lang");
         if (promptLang.isBlank()) {
@@ -94,7 +94,8 @@ public class SovitsTtsProvider implements TtsProvider {
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
 
-        HttpResponse<byte[]> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
+        HttpResponse<byte[]> resp = OpenAiCompatibleProvider.sendBounded(
+                OpenAiCompatibleProvider.sharedHttp(), req, HttpResponse.BodyHandlers.ofByteArray(), 30_000L);
         if (resp.statusCode() != 200) {
             String rb = new String(resp.body(), java.nio.charset.StandardCharsets.UTF_8);
             obro1961.chatpatches.ChatPatches.LOGGER.warn("[chatpatch] GPT-SoVITS HTTP {} body={} resp={}",
@@ -115,8 +116,11 @@ public class SovitsTtsProvider implements TtsProvider {
     @Override
     public ProbeResult probe() {
         try {
-            HttpResponse<Void> r = HTTP.send(HttpRequest.newBuilder(URI.create(cfg.baseUrl))
-                    .timeout(Duration.ofSeconds(3)).GET().build(), HttpResponse.BodyHandlers.discarding());
+            HttpResponse<Void> r = OpenAiCompatibleProvider.sendBounded(
+                    OpenAiCompatibleProvider.sharedHttp(),
+                    HttpRequest.newBuilder(URI.create(cfg.baseUrl))
+                            .timeout(Duration.ofSeconds(3)).GET().build(),
+                    HttpResponse.BodyHandlers.discarding(), 3_000L);
             return ProbeResult.ok(0, "HTTP " + r.statusCode());
         } catch (Exception e) {
             return ProbeResult.fail(e.toString(), 0);

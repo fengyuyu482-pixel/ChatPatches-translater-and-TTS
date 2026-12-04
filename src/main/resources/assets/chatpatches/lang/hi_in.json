@@ -7,7 +7,7 @@
   "chatstudy.notice.langLineBad": "[ChatPatch] %s: पहचाना नहीं गया %s",
   "chatstudy.notice.langLineEmpty": "[ChatPatch] %s: सेट नहीं है",
   "chatstudy.notice.langLineNoAuto": "[ChatPatch] %s: स्वचालित पहचान की अनुमति नहीं",
-  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s → %s",
+  "chatstudy.notice.langLineOk": "[ChatPatch] %s: %s (%s)",
   "chatstudy.notice.langOk": "[ChatPatch] भाषा पहचानी गई:",
   "chatstudy.notice.notRunning": "सेवा नहीं चल रही",
   "chatstudy.notice.supported": "; समर्थित:",
