@@ -105,7 +105,8 @@ public class LanguagePickerScreen extends Screen {
         super.render(g, mouseX, mouseY, delta);
         g.drawCenteredString(this.font, this.title, this.width / 2, 6, 0xFFFFFF);
         if (allowAuto) {
-            g.drawCenteredString(this.font, Component.literal("§7支持「自动检测」"), this.width / 2, this.height - 40, 0xAAAAAA);
+            g.drawCenteredString(this.font, Component.translatable("chatstudy.ui.langPicker.supportsAuto")
+                    .withStyle(net.minecraft.ChatFormatting.GRAY), this.width / 2, this.height - 40, 0xAAAAAA);
         }
     }
 

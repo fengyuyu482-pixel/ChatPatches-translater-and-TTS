@@ -58,6 +58,17 @@ public final class MinecraftLanguageCatalog {
         return cache;
     }
 
+    /** 配置值 → 界面显示组件；未设置/自动检测走本地化 key。 */
+    public static net.minecraft.network.chat.Component displayComponent(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return net.minecraft.network.chat.Component.translatable("chatstudy.ui.lang.unset");
+        }
+        if ("自动检测".equals(raw) || "auto".equalsIgnoreCase(raw)) {
+            return net.minecraft.network.chat.Component.translatable("chatstudy.ui.lang.auto");
+        }
+        return net.minecraft.network.chat.Component.literal(Language.displayName(raw));
+    }
+
     /** 配置值 → 界面显示名；兼容旧的「英语 / 简体中文」配置值。 */
     public static String displayName(String raw) {
         if (raw == null || raw.isBlank()) {

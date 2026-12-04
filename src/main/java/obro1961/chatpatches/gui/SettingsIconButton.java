@@ -21,7 +21,7 @@ public class SettingsIconButton extends AbstractWidget {
     private final Runnable action;
 
     public SettingsIconButton(int x, int y, Runnable action) {
-        super(x, y, 16, 16, Component.literal("设置"));
+        super(x, y, 16, 16, Component.translatable("chatstudy.ui.settingsButton"));
         this.action = action;
     }
 

@@ -173,8 +173,8 @@ public final class ChatStudyYaclScreen {
 
         YetAnotherConfigLib yacl = YetAnotherConfigLib.createBuilder()
                 .title(tr("聊天补丁 · 详细配置"))
+                .category(languageAndGuideCategory(t))
                 .category(translateCategory(t))
-                .category(translateEngineCategory(t))
                 .category(readAloudCategory(r))
                 .category(chatAndHistoryCategory(c, rec))
                 .save(save)
@@ -182,27 +182,55 @@ public final class ChatStudyYaclScreen {
         return new LanguageAwareScreen(yacl, parent);
     }
 
-    // ------------------------------------------------------------ 翻译
+    // ------------------------------------------------------------ 语言与指南
 
-    private static ConfigCategory translateCategory(TranslateConfig t) {
+    private static ConfigCategory languageAndGuideCategory(TranslateConfig t) {
         return ConfigCategory.createBuilder()
-                .name(tr("翻译"))
+                .name(tr("语言与指南"))
                 .group(OptionGroup.createBuilder()
-                        .name(tr("总开关与语言同步"))
-                        .option(bool("启用翻译", "总开关；关掉后自动翻译与出站翻译都不生效", true,
-                                () -> t.enabled, v -> { t.enabled = v; kickAllDetect(v); }))
-                        .option(bool("自动翻译", "收到消息自动翻译", true,
-                                () -> t.autoEnabled, v -> t.autoEnabled = v))
+                        .name(tr("语言设置与同步"))
                         .option(bool("同步设置语言", "开启后，保存时自动将 Minecraft 设置语言切换为这里的源/母语（以出站源语言/入站目标语言为准）", false,
                                 () -> "sync_mc".equals(t.languageSyncMode),
                                 v -> t.languageSyncMode = v ? "sync_mc" : "off"))
-                        .build())
-                .group(OptionGroup.createBuilder()
-                        .name(tr("入站翻译（别人说的话）"))
                         .option(lang("入站源语言", "别人说的话本来是什么语言。支持语言：英语/English、简体中文/中文、日语/日本語、韩语/한국어、俄语、西班牙语、法语、德语、葡萄牙语、意大利语、越南语、泰语、阿拉伯语、土耳其语、印尼语；也可填「自动检测」", t.sourceLanguage, true,
                                 () -> t.sourceLanguage, v -> t.sourceLanguage = v))
                         .option(lang("入站目标语言", "翻译成什么语言。支持语言：英语/English、简体中文/中文、日语/日本語、韩语/한국어、俄语、西班牙语、法语、德语、葡萄牙语、意大利语、越南语、泰语、阿拉伯语、土耳其语、印尼语（不能填自动检测）", t.targetLanguage, false,
                                 () -> t.targetLanguage, v -> t.targetLanguage = v))
+                        .option(lang("出站源语言", "我打的话是什么语言。支持语言：英语/English、简体中文/中文、日语/日本語、韩语/한국어、俄语、西班牙语、法语、德语、葡萄牙语、意大利语、越南语、泰语、阿拉伯语、土耳其语、印尼语", t.outgoingSourceLanguage, false,
+                                () -> t.outgoingSourceLanguage, v -> t.outgoingSourceLanguage = v))
+                        .option(lang("出站目标语言", "翻成对方语言。支持语言：英语/English、简体中文/中文、日语/日本語、韩语/한국어、俄语、西班牙语、法语、德语、葡萄牙语、意大利语、越南语、泰语、阿拉伯语、土耳其语、印尼语", t.outgoingTargetLanguage, false,
+                                () -> t.outgoingTargetLanguage, v -> t.outgoingTargetLanguage = v))
+                        .build())
+                .group(OptionGroup.createBuilder()
+                        .name(tr("使用教程与指引"))
+                        .option(LabelOption.create(tr("使用教程与各引擎配置指引将在后续版本补充。")))
+                        .build())
+                .build();
+    }
+
+    // ------------------------------------------------------------ 翻译
+
+    private static ConfigCategory translateCategory(TranslateConfig t) {
+        ApiProvider online = ensureProvider(t, "在线", "api");
+        ApiProvider local = ensureProvider(t, "本地", "local");
+        ApiProvider hunyuan = ensureProvider(t, "混元", "local");
+        ApiProvider free1 = ensureProvider(t, "免费槽位1", "api");
+        ApiProvider bili = ensureProvider(t, "bilibili", "api");
+        ApiProvider google = ensureProvider(t, "google", "api");
+        ApiProvider edge = ensureProvider(t, "edge", "edge");
+        ApiProvider mymemory = ensureProvider(t, "mymemory", "api");
+
+        return ConfigCategory.createBuilder()
+                .name(tr("翻译"))
+                .group(OptionGroup.createBuilder()
+                        .name(tr("总开关"))
+                        .option(bool("启用翻译", "总开关；关掉后自动翻译与出站翻译都不生效", true,
+                                () -> t.enabled, v -> { t.enabled = v; kickAllDetect(v); }))
+                        .option(bool("自动翻译", "收到消息自动翻译", true,
+                                () -> t.autoEnabled, v -> t.autoEnabled = v))
+                        .build())
+                .group(OptionGroup.createBuilder()
+                        .name(tr("入站翻译（别人说的话）"))
                         .option(bool("翻译系统消息", "服务器公告等系统消息也翻译", false,
                                 () -> t.translateSystemMessages, v -> t.translateSystemMessages = v))
                         .option(bool("翻译自己说的话", "默认关：自己打的字不必再翻。打开后连服务器回显给你的那条也翻 —— 注意出站已经翻过一次，可能出现往返失真", false,
@@ -214,33 +242,12 @@ public final class ChatStudyYaclScreen {
                                 () -> t.translateOutgoing, v -> t.translateOutgoing = v))
                         .option(bool("发送前回车预览", "开启后首次按 Enter 在输入框上方预览译文，再按 Enter 发送（Esc 取消）", false,
                                 () -> t.outgoingPreview, v -> t.outgoingPreview = v))
-                        .option(lang("出站源语言", "我打的话是什么语言。支持语言：英语/English、简体中文/中文、日语/日本語、韩语/한국어、俄语、西班牙语、法语、德语、葡萄牙语、意大利语、越南语、泰语、阿拉伯语、土耳其语、印尼语", t.outgoingSourceLanguage, false,
-                                () -> t.outgoingSourceLanguage, v -> t.outgoingSourceLanguage = v))
-                        .option(lang("出站目标语言", "翻成对方语言。支持语言：英语/English、简体中文/中文、日语/日本語、韩语/한국어、俄语、西班牙语、法语、德语、葡萄牙语、意大利语、越南语、泰语、阿拉伯语、土耳其语、印尼语", t.outgoingTargetLanguage, false,
-                                () -> t.outgoingTargetLanguage, v -> t.outgoingTargetLanguage = v))
                         .option(str("出站命令", "需要翻译正文的命令（逗号分隔，不含 /）。不带 * 整段翻译，带 * 跳过第 1 个参数（如玩家名）再翻正文",
                                 "g, gc, global, l, lc, local, ch, channel, r, reply, msg *, tell *, w *, whisper *",
                                 () -> joinWords(t.channelCommands),
                                 v -> t.channelCommands = splitCommandPatterns(v)))
                         .build())
                 .group(glossaryGroup())
-                .build();
-    }
-
-    // ------------------------------------------------------------ 翻译引擎
-
-    private static ConfigCategory translateEngineCategory(TranslateConfig t) {
-        ApiProvider online = ensureProvider(t, "在线", "api");
-        ApiProvider local = ensureProvider(t, "本地", "local");
-        ApiProvider hunyuan = ensureProvider(t, "混元", "local");
-        ApiProvider free1 = ensureProvider(t, "免费槽位1", "api");
-        ApiProvider bili = ensureProvider(t, "bilibili", "api");
-        ApiProvider google = ensureProvider(t, "google", "api");
-        ApiProvider edge = ensureProvider(t, "edge", "edge");
-        ApiProvider mymemory = ensureProvider(t, "mymemory", "api");
-
-        return ConfigCategory.createBuilder()
-                .name(tr("翻译引擎"))
                 .group(OptionGroup.createBuilder()
                         .name(tr("免费 API"))
                         .option(bool("启用免费 API", "关掉后所有免费源全部不参与", true,
@@ -329,7 +336,7 @@ public final class ChatStudyYaclScreen {
             String fn = pack.fileName();
             b.option(Option.<Boolean>createBuilder()
                     .name(Component.literal(fn))
-                    .description(OptionDescription.of(Component.literal("glossary/" + fn + "（" + pack.entryCount() + " 条）")))
+                    .description(OptionDescription.of(Component.translatable("chatstudy.ui.desc.glossaryPack", fn, pack.entryCount())))
                     .binding(true,
                             () -> obro1961.chatpatches.translate.Glossary.isPackEnabled(fn),
                             v -> obro1961.chatpatches.translate.Glossary.setPackEnabled(fn, v))
@@ -879,9 +886,9 @@ public final class ChatStudyYaclScreen {
                 .controller(o -> () -> new HintController(o, text))
                 .build();
     }
-        /** 稳定翻译 key；中文 fallback 只用于语言包缺失时保底。 */
+    /** 稳定翻译 key；缺失时由 Minecraft 自动回退到 en_us.json。 */
     private static Component trKey(String key, String zhFallback) {
-        return Component.translatableWithFallback(key, zhFallback);
+        return Component.translatable(key);
     }
     /**
      * <b>中文文案 → 规范 key 的映射表。</b>
@@ -1133,6 +1140,18 @@ public final class ChatStudyYaclScreen {
         m.put("往前加载最近几天的聊天记录", "chatstudy.ui.desc.historyLoadDays");
         m.put("避免切换世界或重连时重复灌回旧消息", "chatstudy.ui.desc.historyLoadOnce");
         m.put("在加载出的旧消息上下显示分割线", "chatstudy.ui.desc.historyBoundary");
+        m.put("关掉后所有免费源全部不参与", "chatstudy.ui.desc.freeApiAll");
+        m.put("单独开关 Google GTX 免费翻译", "chatstudy.ui.desc.enableGoogle");
+        m.put("Google GTX GET 地址（含 {text} 占位）", "chatstudy.ui.desc.googleUrl");
+        m.put("单独开关 Edge 免费翻译", "chatstudy.ui.desc.enableEdge");
+        m.put("单独开关 B站免费翻译", "chatstudy.ui.desc.enableBili");
+        m.put("单独开关 MyMemory 免费翻译", "chatstudy.ui.desc.enableMyMemory");
+        m.put("单独开关自定义免费槽位 1", "chatstudy.ui.desc.enableFreeSlot1");
+        m.put("语言与指南", "chatstudy.ui.tab.languageGuide");
+        m.put("语言设置与同步", "chatstudy.ui.group.languageSync");
+        m.put("使用教程与指引", "chatstudy.ui.group.guide");
+        m.put("使用教程与各引擎配置指引将在后续版本补充。", "chatstudy.ui.guide.placeholder");
+        m.put("总开关", "chatstudy.ui.group.translateMaster");
         return java.util.Collections.unmodifiableMap(m);
     }
 
@@ -1148,15 +1167,14 @@ public final class ChatStudyYaclScreen {
         if (key == null) {
             key = KEY_MAP_MORE.get(zh);
         }
-        return key == null ? Component.translatable(zh) : Component.translatableWithFallback(key, zh);
+        return key == null ? Component.translatable(zh) : Component.translatable(key);
     }
 
-    /** 语言选择：点按钮进列表，不再手打。 */
     /** 语言选择：YACL 自己的按钮控件；点开进列表，选完重建界面让文字立刻更新。 */
     private static Option<java.util.function.BiConsumer<dev.isxander.yacl3.gui.YACLScreen, dev.isxander.yacl3.api.ButtonOption>>
     langButton(String name, String desc, String def, boolean allowAuto, Supplier<String> get, Consumer<String> set) {
         String cur = get.get();
-        Component shown = Component.literal(MinecraftLanguageCatalog.displayName(cur));
+        Component shown = MinecraftLanguageCatalog.displayComponent(cur);
         return dev.isxander.yacl3.api.ButtonOption.createBuilder()
                 .name(tr(name))
                 .description(OptionDescription.of(tr(desc)))
