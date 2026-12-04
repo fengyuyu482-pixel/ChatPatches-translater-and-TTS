@@ -181,10 +181,10 @@ public class Config {
 	 */
 	public boolean onlyInvasiveDrafting = false;
 
-	/** 设置按钮 X 偏移（px，正=右）。原点 = 准星（屏幕中心）；默认 72 = 480x248 下对齐聊天栏右缘。 */
-	public int gearOffsetX = 72;
-	/** 设置按钮 Y 偏移（px，正=上）。原点 = 准星（屏幕中心）；默认 54 = 480x248 下聊天底部。 */
-	public int gearOffsetY = -64;
+	/** 设置按钮 X 偏移（px，正=右）。原点 = 聊天栏右下角外侧。 */
+	public int gearOffsetX = 0;
+	/** 设置按钮 Y 偏移（px，正=上）。原点 = 聊天栏底部（height - 37）。 */
+	public int gearOffsetY = 0;
 	public boolean contextMenu = true;
 	public boolean contextDeletionWarning = true;
 	public boolean contextDeletionSizzle = true;
@@ -524,6 +524,12 @@ public class Config {
 			if(!path.equals(PATH) && config.boundary) {
 				config.boundary = false;
 				LOGGER.info("[chatpatch] 跨维度分界线默认关闭（用户：不是换服，不需要）；要恢复把 boundary 改 true");
+				serialize();
+			}
+			// 迁移旧版以屏幕中心为原点的默认齿轮偏移 (72, -64) -> 新版以聊天栏右下角为原点 (0, 0)
+			if(config.gearOffsetX == 72 && config.gearOffsetY == -64) {
+				config.gearOffsetX = 0;
+				config.gearOffsetY = 0;
 				serialize();
 			}
 		} catch(IOException | NoSuchElementException e) {

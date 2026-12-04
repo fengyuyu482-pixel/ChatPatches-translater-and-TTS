@@ -466,9 +466,9 @@ public final class ChatStudyYaclScreen {
     // ------------------------------------------------------------ 聊天与记录
 
     private static ConfigCategory chatAndHistoryCategory(Config c, RecordConfig rec) {
-        Option<Integer> gearX = integerKey("text.chatpatches.gearOffsetX", "设置按钮 X 偏移", "text.chatpatches.desc.gearOffsetX", "相对准星（屏幕中心）：正=右，负=左", 72, -240, 240, 1,
+        Option<Integer> gearX = integerKey("text.chatpatches.gearOffsetX", "设置按钮 X 偏移", "text.chatpatches.desc.gearOffsetX", "相对聊天栏右下角：正=右，负=左", 0, -240, 240, 1,
                 () -> c.gearOffsetX, v -> c.gearOffsetX = v);
-        Option<Integer> gearY = integerKey("text.chatpatches.gearOffsetY", "设置按钮 Y 偏移", "text.chatpatches.desc.gearOffsetY", "相对准星（屏幕中心）：正=上，负=下", -64, -240, 240, 1,
+        Option<Integer> gearY = integerKey("text.chatpatches.gearOffsetY", "设置按钮 Y 偏移", "text.chatpatches.desc.gearOffsetY", "相对聊天栏右下角：正=上，负=下", 0, -240, 240, 1,
                 () -> c.gearOffsetY, v -> c.gearOffsetY = v);
 
         return ConfigCategory.createBuilder()

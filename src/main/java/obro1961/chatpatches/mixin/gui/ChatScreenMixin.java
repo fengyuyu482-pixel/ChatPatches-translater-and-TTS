@@ -204,7 +204,9 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 		this.addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
 			net.minecraft.network.chat.Component.literal(""),
 			b -> { if (this.minecraft != null) this.minecraft.setScreen(obro1961.chatpatches.gui.ChatStudyYaclScreen.build(this)); })
-			.bounds(gearX(), gearY(), GEAR, GEAR).build());
+			.bounds(gearX(), gearY(), GEAR, GEAR)
+			.tooltip(Tooltip.create(Component.translatable("chatstudy.ui.settingsButton")))
+			.build());
 		this.addRenderableWidget(new obro1961.chatpatches.gui.GearIcon(gearX(), gearY(), GEAR));
 		searchButton = new SearchButton(2, height - 35,
 			me -> {
@@ -816,14 +818,13 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 
 
 	@Unique private int gearX() {
-		// 图3：齿轮在聊天区域右缘略向外，不是 chatRight() 内侧。
-		// 实测逻辑分辨率 screen=480x248，chatRight=320；目标左上约 x=332。
-		int x = this.width / 2 + obro1961.chatpatches.ChatPatches.config.gearOffsetX;
+		// 锚定在聊天区域右缘外侧，适配任意屏幕分辨率与 GUI 缩放。
+		int x = chatRight() + 4 + obro1961.chatpatches.ChatPatches.config.gearOffsetX;
 		return Math.max(2, Math.min(this.width - GEAR - 2, x));
 	}
 	@Unique private int gearY() {
-		// 图3：齿轮位于聊天底部与搜索框之间，目标左上约 y=178（248高屏幕）。
-		int y = this.height / 2 - obro1961.chatpatches.ChatPatches.config.gearOffsetY;
+		// 与搜索按钮同高，位于聊天底部与输入框之间。
+		int y = this.height - 37 - obro1961.chatpatches.ChatPatches.config.gearOffsetY;
 		return Math.max(2, Math.min(this.height - GEAR - 2, y));
 	}
 }
