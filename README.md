@@ -4,6 +4,8 @@
 
 **基于 Chat Patches 的扩展示例：看懂老外说话 · 发中文自动翻外语 · 还能把聊天念出来**
 
+**简体中文** | [English](README_EN.md)
+
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11%20Fabric-62b47a?style=flat-square)](https://fabricmc.net/)
 [![License](https://img.shields.io/badge/License-LGPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -43,15 +45,17 @@
 
 ### 2. 效果截图预览
 
-> 拍好对应截图后，在 GitHub 网页编辑本文件直接把图片拖进对应位置即可：
-
-<!-- 📸 图 1（整体镇楼图）：别人发的英文已自动翻好 + 自己打中文按一次回车弹出外文预览条 -->
 **整体聊天效果（自动翻译 + 发送前预览）**
-*(这里拖入图 1)*
 
-| 右键单条消息菜单 | 齿轮打开的设置界面 | 选语言弹窗 |
-| :---: | :---: | :---: |
-| <!-- 📸 图 2 --> *(拖入图 2)* | <!-- 📸 图 3 --> *(拖入图 3)* | <!-- 📸 图 4 --> *(拖入图 4)* |
+<img src="docs/images/01-overview-preview.png" width="88%" alt="整体聊天效果与发送前预览" />
+
+| 按钮在哪 & 连接状态 | 右键单条消息菜单 |
+| :---: | :---: |
+| <img src="docs/images/02-entry-gear.png" width="100%" alt="齿轮入口与入站翻译" /> | <img src="docs/images/03-context-menu.png" width="100%" alt="右键单条消息菜单" /> |
+
+| 齿轮打开的设置界面 | 85 种语言搜索选择器 |
+| :---: | :---: |
+| <img src="docs/images/04-settings-ui.png" width="100%" alt="中文设置面板" /> | <img src="docs/images/05-language-picker.png" width="100%" alt="语言选择器" /> |
 
 ---
 
