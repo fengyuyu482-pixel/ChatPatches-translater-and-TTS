@@ -769,20 +769,20 @@ public final class ConfigStore {
         return list;
     }
 
-    /** 0 = 在线（公网地址）；1 = 本地 HTTP；2 = 系统语音；3 = 其它。 */
+    /** 0 = 在线（公网地址）；1 = 本地 HTTP；2 = 系统语音（兜底）；3 = 其它。 */
     private static int speakRank(ApiProvider p) {
         if (p == null) {
             return 3;
         }
-        if ("local".equalsIgnoreCase(p.type)) {
-            return 2; // 系统语音
+        if ("local".equalsIgnoreCase(p.type) || "system".equalsIgnoreCase(p.type)) {
+            return 2; // 系统语音永远兜底
         }
         String u = p.baseUrl == null ? "" : p.baseUrl.toLowerCase(java.util.Locale.ROOT);
         if (u.isBlank()) {
-            return 3;
+            return "piper".equalsIgnoreCase(p.type) ? 1 : 3;
         }
         if (u.contains("127.0.0.1") || u.contains("localhost")) {
-            return 1; // 本地 HTTP（GPT-SoVITS 等）
+            return 1; // 本地 HTTP（本地朗读 / GPT-SoVITS / Kokoro / Piper 等）
         }
         return 0; // 在线
     }
@@ -1187,36 +1187,80 @@ public final class ConfigStore {
         return cfg;
     }
 
-    /** 首次运行时写出的默认朗读配置：一个本地引擎（不用网络不用 key）+ 一个 OpenAI 的位置。 */
+    /** 首次运行时写出的默认朗读配置：在线朗读 → 本地朗读 → GPT-SoVITS → Kokoro → Piper → 系统语音（兜底）。 */
     private static ReadAloudConfig defaultReadAloud() {
         ReadAloudConfig cfg = new ReadAloudConfig();
 
-        // 本地引擎：不需要 baseUrl/apiKey。具体调哪个由 MC 那边的适配层决定
-        // （比如 Windows 系统语音）。放第一个，因为它断网也能用、不花钱。
-        ApiProvider local = new ApiProvider();
-        local.name = "系统语音";
-        local.title = "本地：系统语音";
-        local.type = "local";
-        local.voice = "";
-        cfg.providers.add(local);
+        // 1. 在线朗读（OpenAI 兼容，默认留空且关闭）
+        ApiProvider onlineTts = new ApiProvider();
+        onlineTts.name = "在线朗读";
+        onlineTts.title = "在线朗读（OpenAI 兼容）";
+        onlineTts.type = "openai";
+        onlineTts.baseUrl = "";
+        onlineTts.ttsModel = "";
+        onlineTts.voice = "";
+        onlineTts.format = "wav";
+        onlineTts.enabled = false;
+        cfg.providers.add(onlineTts);
 
-        // 云端引擎：留个位子，填上 baseUrl/key/model 就能用
-        ApiProvider openai = new ApiProvider();
-        openai.name = "openai-tts";
-        openai.title = "付费：OpenAI TTS";
-        openai.type = "api";
-        openai.baseUrl = "https://api.openai.com/v1";
-        openai.ttsModel = "tts-1";
-        openai.voice = "alloy";
-        openai.format = "wav";
-        openai.enabled = false; // 默认关着，免得没配好就报错
-        cfg.providers.add(openai);
-        // ★ 朗读侧也发号 ✓（跟翻译同一套规则 ✓）
-        local.slot = 1;
-        openai.slot = 2;
-        cfg.nextSlot = 2;
+        // 2. 本地朗读（普通 OpenAI 兼容本地服务，默认关闭）
+        ApiProvider localTts = new ApiProvider();
+        localTts.name = "本地朗读";
+        localTts.title = "本地朗读（OpenAI 兼容）";
+        localTts.type = "openai";
+        localTts.baseUrl = "";
+        localTts.ttsModel = "";
+        localTts.voice = "";
+        localTts.format = "wav";
+        localTts.enabled = false;
+        cfg.providers.add(localTts);
 
-        cfg.activeProvider = local.name;
+        // 3. GPT-SoVITS（默认关闭）
+        ApiProvider sovits = new ApiProvider();
+        sovits.name = "GPT-SoVITS";
+        sovits.title = "GPT-SoVITS";
+        sovits.type = "sovits";
+        sovits.baseUrl = "http://127.0.0.1:9880";
+        sovits.voice = "";
+        sovits.enabled = false;
+        cfg.providers.add(sovits);
+
+        // 4. Kokoro（默认关闭）
+        ApiProvider kokoro = new ApiProvider();
+        kokoro.name = "Kokoro";
+        kokoro.title = "Kokoro";
+        kokoro.type = "kokoro";
+        kokoro.baseUrl = "http://127.0.0.1:8101";
+        kokoro.enabled = false;
+        cfg.providers.add(kokoro);
+
+        // 5. Piper（默认关闭）
+        ApiProvider piper = new ApiProvider();
+        piper.name = "Piper";
+        piper.title = "Piper";
+        piper.type = "piper";
+        piper.baseUrl = "http://127.0.0.1:8100";
+        piper.enabled = false;
+        cfg.providers.add(piper);
+
+        // 6. 系统语音（断网可用、永不花钱的最终兜底）
+        ApiProvider sys = new ApiProvider();
+        sys.name = "系统语音";
+        sys.title = "本地：系统语音";
+        sys.type = "local";
+        sys.voice = "";
+        sys.enabled = true;
+        cfg.providers.add(sys);
+
+        onlineTts.slot = 1;
+        localTts.slot = 2;
+        sovits.slot = 3;
+        kokoro.slot = 4;
+        piper.slot = 5;
+        sys.slot = 6;
+        cfg.nextSlot = 6;
+
+        cfg.activeProvider = "";
         return cfg;
     }
 

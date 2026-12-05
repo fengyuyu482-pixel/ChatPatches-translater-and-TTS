@@ -118,14 +118,20 @@ public class ApiProvider {
 
     /** 能不能当朗读源。 */
     public boolean canSpeak() {
-        if ("local".equalsIgnoreCase(type)) {
-            return true; // 本地引擎只要有名字/音色就能用
+        if ("local".equalsIgnoreCase(type) || "system".equalsIgnoreCase(type)) {
+            return true; // 本地系统语音引擎不需要地址
         }
-        // 本地 HTTP 引擎（GPT-SoVITS 等）不需要 ttsModel，有 loopback 地址就算可用
+        if ("piper".equalsIgnoreCase(type)) {
+            boolean hasHttp = baseUrl != null && !baseUrl.isBlank();
+            boolean hasCli = extraBody != null && extraBody.get("piper_exe") != null
+                    && !String.valueOf(extraBody.get("piper_exe")).isBlank();
+            return hasHttp || hasCli;
+        }
+        // 本地 HTTP 引擎（GPT-SoVITS / Kokoro / 本地兼容模型）不需要 ttsModel，有地址就算可用
         if (baseUrl != null && (baseUrl.contains("127.0.0.1") || baseUrl.contains("localhost"))) {
             return true;
         }
-        return ttsModel != null && !ttsModel.isBlank();
+        return baseUrl != null && !baseUrl.isBlank() && ttsModel != null && !ttsModel.isBlank();
     }
 
     /** 给人看的名字。 */

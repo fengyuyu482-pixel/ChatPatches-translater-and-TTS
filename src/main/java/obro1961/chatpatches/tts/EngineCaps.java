@@ -59,12 +59,12 @@ public final class EngineCaps {
         return switch (p.type.toLowerCase(Locale.ROOT)) {
             // Piper：多线程，换语言靠换音色 → 分段 + 4 并行（语音包由服务端 /health 决定，不写死语言）
             case "piper" -> new Caps(null, true, 4);
-            // 系统语音：进程隔离，启动是瓶颈 → 分段 + 4 并行
-            case "system", "local" -> new Caps(Set.of("zh", "en"), true, 4);
-            // GPT-SoVITS：单实例串行，但支持跨语言 → 整句一次
+            // 系统语音：最后一道兜底，不拦截语种（未知语种由 LocalTts 用系统默认语音兜底念出）
+            case "system", "local" -> new Caps(null, true, 4);
+            // GPT-SoVITS：单实例串行，支持多语 → 整句一次
             case "sovits" -> new Caps(Set.of("zh", "en", "ja", "ko", "yue"), false, 1);
-            // Kokoro：Python 单 worker；实测中文 500 → 只声明英文
-            case "kokoro" -> new Caps(Set.of("en"), false, 1);
+            // Kokoro：轻量多语（支持中/英/日等，不锁死仅英文）
+            case "kokoro" -> new Caps(null, false, 1);
             // OpenAI 兼容等：全语言，整句一次（避免云端并发限流）
             default -> new Caps(null, false, 1);
         };

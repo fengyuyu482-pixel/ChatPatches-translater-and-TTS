@@ -376,10 +376,14 @@ public final class ChatStudyYaclScreen {
 
     private static ConfigCategory readAloudCategory(ReadAloudConfig r) {
         ApiProvider onlineTts = ensureProvider(r, "在线朗读", "openai");
+        ApiProvider localTts = ensureProvider(r, "本地朗读", "openai");
         ApiProvider sovits = ensureProvider(r, "GPT-SoVITS", "sovits");
         ApiProvider kokoro = ensureProvider(r, "Kokoro", "kokoro");
         ApiProvider piper = ensureProvider(r, "Piper", "piper");
-        ApiProvider sysVoice = ensureProvider(r, "系统语音", "system");
+        ApiProvider sysVoice = ensureProvider(r, "系统语音", "local");
+        if (sovits.baseUrl == null || sovits.baseUrl.isBlank()) sovits.baseUrl = "http://127.0.0.1:9880";
+        if (kokoro.baseUrl == null || kokoro.baseUrl.isBlank()) kokoro.baseUrl = "http://127.0.0.1:8101";
+        if (piper.baseUrl == null || piper.baseUrl.isBlank()) piper.baseUrl = "http://127.0.0.1:8100";
 
         return ConfigCategory.createBuilder()
                 .name(tr("朗读"))
@@ -413,14 +417,27 @@ public final class ChatStudyYaclScreen {
                         .name(tr("在线朗读（OpenAI 兼容）"))
                         .option(bool("启用在线朗读", "关闭 = 不用这一栏", onlineTts.enabled,
                                 () -> onlineTts.enabled, v -> { onlineTts.enabled = v; kickDetect(onlineTts, v); }))
-                        .option(str("模型名", "例如 tts-1 / kokoro；留空 = kokoro", "tts-1",
+                        .option(str("模型名", "留空则不指定，例如 tts-1", "",
                                 () -> onlineTts.ttsModel, v -> onlineTts.ttsModel = v))
-                        .option(str("地址", "https://api.openai.com/v1 或本地兼容服务", "https://api.openai.com/v1",
+                        .option(str("地址", "OpenAI 兼容云端地址，例如 https://api.openai.com/v1", "",
                                 () -> onlineTts.baseUrl, v -> onlineTts.baseUrl = v))
-                        .option(str("API Key", "明文保存，本地服务可空", "",
+                        .option(str("API Key", "明文保存", "",
                                 () -> onlineTts.apiKey, v -> onlineTts.apiKey = v))
-                        .option(str("音色", "留空 = 自动（服务端 /health）", "alloy",
+                        .option(str("音色", "留空 = 自动或服务端默认", "",
                                 () -> extraOf(onlineTts, "voice_name"), v -> setExtraOf(onlineTts, "voice_name", v)))
+                        .collapsed(true)
+                        .build())
+                .group(OptionGroup.createBuilder()
+                        .name(tr("本地朗读（普通本地模型）"))
+                        .option(bool("启用本地朗读", "任意 OpenAI 兼容的本地 TTS 服务（填写地址即可，不需要填 Key）", localTts.enabled,
+                                () -> localTts.enabled, v -> { localTts.enabled = v; kickDetect(localTts, v); }))
+                        .option(str("模型名", "留空 = 服务端默认", "",
+                                () -> localTts.ttsModel, v -> localTts.ttsModel = v))
+                        .option(str("地址", "例如 http://127.0.0.1:8000/v1", "",
+                                () -> localTts.baseUrl, v -> localTts.baseUrl = v))
+                        .option(str("音色", "留空 = 自动（服务端 /health）", "",
+                                () -> extraOf(localTts, "voice_name"), v -> setExtraOf(localTts, "voice_name", v)))
+                        .collapsed(true)
                         .build())
                 .group(OptionGroup.createBuilder()
                         .name(tr("GPT-SoVITS"))
@@ -432,6 +449,7 @@ public final class ChatStudyYaclScreen {
                                 () -> sovits.voice, v -> sovits.voice = v))
                         .option(str("参考文本", "参考音频里那句话，可留空", "",
                                 () -> promptOf(sovits), v -> setPromptOf(sovits, v)))
+                        .collapsed(true)
                         .build())
                 .group(OptionGroup.createBuilder()
                         .name(tr("Kokoro"))
@@ -441,6 +459,7 @@ public final class ChatStudyYaclScreen {
                                 () -> kokoro.baseUrl, v -> kokoro.baseUrl = v))
                         .option(str("音色", "留空 = 按语言自动取（/health）", "af_sarah",
                                 () -> extraOf(kokoro, "voice_name"), v -> setExtraOf(kokoro, "voice_name", v)))
+                        .collapsed(true)
                         .build())
                 .group(OptionGroup.createBuilder()
                         .name(tr("Piper"))
@@ -450,10 +469,11 @@ public final class ChatStudyYaclScreen {
                                 () -> piper.baseUrl, v -> piper.baseUrl = v))
                         .option(str("音色", "服务端已加载的模型名，可访问 地址/health 查看。示例：zh_CN-huayan-medium", "zh_CN-huayan-medium",
                                 () -> extraOf(piper, "voice_name"), v -> setExtraOf(piper, "voice_name", v)))
+                        .collapsed(true)
                         .build())
                 .group(OptionGroup.createBuilder()
                         .name(tr("系统语音"))
-                        .option(bool("启用系统语音", "Windows 自带 TTS", sysVoice.enabled,
+                        .option(bool("启用系统语音", "Windows 自带 TTS（最终兜底引擎）", sysVoice.enabled,
                                 () -> sysVoice.enabled, v -> { sysVoice.enabled = v; kickDetect(sysVoice, v); }))
                         .option(str("音色", "留空 = 自动", "",
                                 () -> sysVoice.voice, v -> sysVoice.voice = v))
