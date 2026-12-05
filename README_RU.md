@@ -4,7 +4,7 @@
 
 **Расширение Chat Patches: мгновенный перевод сообщений · предпросмотр перед отправкой · озвучка нейросетями**
 
-[简体中文](README.md) | [English](README_EN.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | **Русский** | [Español](README_ES.md) | [Français](README_FR.md)
+[简体中文](README.md) | [English](README_EN.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | **Русский** | [Español](README_ES.md) | [Français](README_FR.md) | [Tiếng Việt](README_VI.md)
 
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11%20Fabric-62b47a?style=flat-square)](https://fabricmc.net/)
 [![License](https://img.shields.io/badge/License-LGPL--3.0-blue?style=flat-square)](LICENSE)

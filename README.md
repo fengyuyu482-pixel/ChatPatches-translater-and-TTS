@@ -4,7 +4,7 @@
 
 **基于 Chat Patches 的扩展示例：看懂老外说话 · 发中文自动翻外语 · 还能把聊天念出来**
 
-**简体中文** | [English](README_EN.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Русский](README_RU.md) | [Español](README_ES.md) | [Français](README_FR.md)
+**简体中文** | [English](README_EN.md) | [日本語](README_JA.md) | [한국어](README_KO.md) | [Русский](README_RU.md) | [Español](README_ES.md) | [Français](README_FR.md) | [Tiếng Việt](README_VI.md)
 
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11%20Fabric-62b47a?style=flat-square)](https://fabricmc.net/)
 [![License](https://img.shields.io/badge/License-LGPL--3.0-blue?style=flat-square)](LICENSE)
