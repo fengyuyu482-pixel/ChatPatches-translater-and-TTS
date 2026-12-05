@@ -4,7 +4,7 @@
 
 **Built on Chat Patches: Understand foreign players instantly, preview your message before sending, and listen with AI voices.**
 
-[简体中文](README.md) | **English**
+[简体中文](README.md) | **English** | [日本語](README_JA.md) | [한국어](README_KO.md) | [Русский](README_RU.md) | [Español](README_ES.md)
 
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11%20Fabric-62b47a?style=flat-square)](https://fabricmc.net/)
 [![License](https://img.shields.io/badge/License-LGPL--3.0-blue?style=flat-square)](LICENSE)
