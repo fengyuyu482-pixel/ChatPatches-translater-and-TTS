@@ -4,7 +4,7 @@
 
 **Chat Patches 확장 모드: 외국어 채팅 즉시 번역 · 전송 전 미리보기 · AI 음성으로 듣기**
 
-[简体中文](README.md) | [English](README_EN.md) | [日本語](README_JA.md) | **한국어** | [Русский](README_RU.md) | [Español](README_ES.md)
+[简体中文](README.md) | [English](README_EN.md) | [日本語](README_JA.md) | **한국어** | [Русский](README_RU.md) | [Español](README_ES.md) | [Français](README_FR.md)
 
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11%20Fabric-62b47a?style=flat-square)](https://fabricmc.net/)
 [![License](https://img.shields.io/badge/License-LGPL--3.0-blue?style=flat-square)](LICENSE)
