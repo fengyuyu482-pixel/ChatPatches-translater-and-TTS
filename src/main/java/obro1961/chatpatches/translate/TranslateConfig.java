@@ -103,16 +103,9 @@ public class TranslateConfig {
     /**
      * <b>出站翻译优先用哪个源。</b>
      *
-     * <p>实测：出站走大模型（deepseek）要 3.9~23.9 秒且质量不稳（同一句"奶龙"翻出
-     * Milk Dragon / Healer Dragon / Nailong / nailong 四种），而 {@code mymemory}
-     * 这种专门的翻译接口只要 430~700 毫秒。
-     *
-     * <p>你自己发消息时是在<b>等</b>的（出站必须等译文回来才能发），所以速度优先。
-     * 入站不受影响，仍然走 activeProvider（大模型的译文更自然）。
-     *
-     * <p>留空 = 和入站用同一套顺序。
+     * <p>留空 = 和入站用同一套顺序（在线 → 本地 → 混元 → 免费）。
      */
-    public String outgoingProvider = "mymemory";
+    public String outgoingProvider = "";
 
     /**
      * 单次请求超时（毫秒）。

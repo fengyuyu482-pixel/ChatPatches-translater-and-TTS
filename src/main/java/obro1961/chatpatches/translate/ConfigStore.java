@@ -1102,33 +1102,57 @@ public final class ConfigStore {
         }
     }
 
-    /** 全新安装时的默认翻译配置。public 是为了让自测能断言"默认模型名"。 */
+    /** 全新安装时的默认翻译配置。顺序：在线 → 本地 → 混元 → 自定义免费 → 免费。 */
     public static TranslateConfig defaultTranslate() {
         TranslateConfig cfg = new TranslateConfig();
 
-        // ① B站 Index-Translate —— 免费、免注册、免 Key、OpenAI 兼容
-        //
-        //    实测（同机同网，2026-10-12）：
-        //      /v1/models  HTTP 200 · 229ms
-        //      入站 5 条真实 MIA 聊天：320~800ms，译文准确
-        //      出站 4 条中文：晚安→gn · 我要去睡觉了→gn ·
-        //                     有人在第一层吗→any1 on first floor? · 谢谢我马上回来→ty, brb
-        //    ★ 出站质量明显强过通用模型：它是**翻译专用模型**，
-        //      "外服口语"那股味道通用模型再提示也写不出来。
-        //    ⚠️ 免费公共端点，随时可能限流/改协议 → 后面必须留兜底（见 ②）。
+        // 1. 在线翻译（默认留空且关闭，不预填任何特定厂商）
+        ApiProvider online = new ApiProvider();
+        online.name = "在线";
+        online.title = "在线翻译";
+        online.type = "api";
+        online.baseUrl = "";
+        online.model = "";
+        online.apiKey = "";
+        online.enabled = false;
+        cfg.providers.add(online);
+
+        // 2. 本地翻译（Ollama / LM Studio 等，默认关闭）
+        ApiProvider local = new ApiProvider();
+        local.name = "本地";
+        local.title = "本地翻译";
+        local.type = "local";
+        local.baseUrl = "http://127.0.0.1:11434/v1";
+        local.model = "qwen2.5:7b";
+        local.enabled = false;
+        cfg.providers.add(local);
+
+        // 3. 混元专属（Hy-MT2，默认关闭）
+        ApiProvider hunyuan = new ApiProvider();
+        hunyuan.name = "混元";
+        hunyuan.title = "混元专属（Hy-MT2）";
+        hunyuan.type = "local";
+        hunyuan.baseUrl = "http://127.0.0.1:8090/v1";
+        hunyuan.model = "Hy-MT2-1.8B";
+        hunyuan.enabled = false;
+        cfg.providers.add(hunyuan);
+
+        // 4. 自定义免费槽位 1（默认留空且关闭）
+        ApiProvider free1 = new ApiProvider();
+        free1.name = "免费槽位1";
+        free1.title = "免费槽位1";
+        free1.type = "api";
+        free1.baseUrl = "";
+        free1.enabled = false;
+        cfg.providers.add(free1);
+
+        // 5~8. 内置免费兜底源（默认开启，装好即用）
         ApiProvider bili = new ApiProvider();
         bili.name = "bili";
         bili.title = "免费：B站 Index-Translate";
         bili.baseUrl = "https://index-translate.bilibili.com/v1";
         bili.model = "Index-Translate-35B-A3B";
-        // apiKey 留空 = 不发 Authorization 头（见 OpenAiCompatibleProvider.hasKey）
         cfg.providers.add(bili);
-
-        ApiProvider mymemory = new ApiProvider();
-        mymemory.name = "mymemory";
-        mymemory.title = "免费：MyMemory";
-        mymemory.endpoint = "https://api.mymemory.translated.net/get?q={text}&langpair={langpair}";
-        cfg.providers.add(mymemory);
 
         ApiProvider google = new ApiProvider();
         google.name = "google";
@@ -1143,55 +1167,23 @@ public final class ConfigStore {
         edge.baseUrl = "https://api-edge.cognitive.microsofttranslator.com";
         cfg.providers.add(edge);
 
-        // ③ 付费兜底：默认【关着】。
-        //
-        //   ★ 这条是给"要发给别人测试"定的：全新安装的人没有 key，
-        //     而 ready() 只看 baseUrl + model（不看 key 有没有填），
-        //     所以一个 enabled 但没 key 的源会被当成"可用"，每次调用都换回一个 401 ——
-        //     白白占降级链里的一份时间。默认关掉，填了 key 自己打开即可。
-        ApiProvider deepseek = new ApiProvider();
-        deepseek.name = "deepseek";
-        deepseek.title = "付费：DeepSeek（要自己填 key）";
-        deepseek.baseUrl = "https://api.deepseek.com/v1";
-        // ★ 必须是 deepseek-chat，不能是 deepseek-flash。
-        //
-        //   实测（同一台机器、同一把 key、同样的问题）：
-        //     deepseek-flash 不设 max_tokens : 17984 / 22793 / 36494 ms
-        //                                     可见答案只有 6 个字，却烧了 2872 / 3686 / 6416 个 token
-        //     deepseek-flash 设 max_tokens  : 返回【空】内容（token 全用在推理上，finish=length）
-        //     deepseek-chat                 : 577 ms，1 个 token，答案正确
-        //
-        //   deepseek-flash 是"思考型"模型，推理会把预算烧光 —— 用来做聊天翻译必然超时，
-        //   表现就是"翻译总是失败/有些消息永远没译文"。
-        deepseek.model = "deepseek-chat";
-        // ★★ 关掉「思考模式」——翻译不需要推理，开着纯属浪费。
-        //
-        //   实测（DeepSeek 思考型端点）：
-        //     不设上限 : 17984 / 22793 / 36494 ms，可见答案 6 个字，却烧 2872~6416 token
-        //     关闭思考 : ~600ms，几个 token 搞定
-        //   差 30 倍。聊天翻译的时间预算是 4 秒，开着思考必然超时 → 整条降级链作废。
-        //
-        //   参数名各厂商不同：DeepSeek 是 {"thinking":{"type":"disabled"}}；
-        //   有些中转站不认这个字段（会当未知字段忽略，无害）—— 所以放心默认加上。
-        //   用户想改就在 translate.json 的 extraBody 里覆盖。
-        deepseek.extraBody = new java.util.LinkedHashMap<>();
-        deepseek.extraBody.put("thinking", java.util.Map.of("type", "disabled"));
-        deepseek.enabled = false;
-        cfg.providers.add(deepseek);
+        ApiProvider mymemory = new ApiProvider();
+        mymemory.name = "mymemory";
+        mymemory.title = "免费：MyMemory";
+        mymemory.endpoint = "https://api.mymemory.translated.net/get?q={text}&langpair={langpair}";
+        cfg.providers.add(mymemory);
 
-        // ★ 首选是免费那家（B站）。首选决定了降级链里谁先试（见 TranslationManager.order()）。
-        // ★ 2026-11-01：默认配置直接发号 + 写号 ✓（不再写名字 ✗ 免得依赖启动时迁移）
-        bili.slot = 1;
-        mymemory.slot = 2;
-        google.slot = 3;
-        edge.slot = 4;
-        deepseek.slot = 5;
-        cfg.nextSlot = 5;
-        cfg.activeProvider = String.valueOf(bili.slot);
-        cfg.outgoingProvider = String.valueOf(bili.slot);   // 出站是独立字段，别只设一个（踩过这个坑）
-        // 注意：这里【不】设 targetLanguage —— 默认就是 TranslateConfig 里的「简体中文」。
-        // 为了导出"越南语默认"的 jar，曾临时加过 cfg.targetLanguage = "越南语"，导出后必须删 ✗。
-        // （换语言版 jar 之后，旧配置的纠正由 migrateTargetLanguage 负责，见那边注释）
+        online.slot = 1;
+        local.slot = 2;
+        hunyuan.slot = 3;
+        free1.slot = 4;
+        bili.slot = 5;
+        google.slot = 6;
+        edge.slot = 7;
+        mymemory.slot = 8;
+        cfg.nextSlot = 8;
+        cfg.activeProvider = "";
+        cfg.outgoingProvider = "";
         return cfg;
     }
 

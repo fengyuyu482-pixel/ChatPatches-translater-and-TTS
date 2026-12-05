@@ -987,10 +987,13 @@ public final class TranslationManager {
         if (s.contains("本地") || s.contains("local")) {
             return 1;
         }
-        if (s.contains("bili") || s.contains("mymemory") || s.contains("google") || s.contains("edge") || s.contains("免费")) {
+        if (s.contains("混元") || s.contains("hunyuan") || s.contains("hy-mt")) {
             return 2;
         }
-        return 3;
+        if (s.contains("bili") || s.contains("mymemory") || s.contains("google") || s.contains("edge") || s.contains("免费")) {
+            return 3;
+        }
+        return 4;
     }
 
     private static String nz(String s) {

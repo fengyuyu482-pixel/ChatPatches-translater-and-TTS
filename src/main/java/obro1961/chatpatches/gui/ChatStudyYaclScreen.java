@@ -249,46 +249,12 @@ public final class ChatStudyYaclScreen {
                         .build())
                 .group(glossaryGroup())
                 .group(OptionGroup.createBuilder()
-                        .name(tr("免费 API"))
-                        .option(bool("启用免费 API", "关掉后所有免费源全部不参与", true,
-                                () -> t.freeApiEnabled, v -> t.freeApiEnabled = v))
-                        .option(bool("启用 Google 翻译", "单独开关 Google GTX 免费翻译", true,
-                                () -> google.enabled, v -> google.enabled = v))
-                        .option(str("Google 翻译地址", "Google GTX GET 地址（含 {text} 占位）",
-                                "https://translate.googleapis.com/translate_a/single?client=gtx&sl={source}&tl={target}&dt=t&q={text}",
-                                () -> google.endpoint, v -> google.endpoint = v))
-                        .option(bool("启用 Microsoft Edge", "单独开关 Edge 免费翻译", true,
-                                () -> edge.enabled, v -> edge.enabled = v))
-                        .option(bool("启用 B站 Index-Translate", "单独开关 B站免费翻译", true,
-                                () -> bili.enabled, v -> bili.enabled = v))
-                        .option(str("B站接口名字", "默认 bilibili", "bilibili",
-                                () -> bili.name, v -> bili.name = v))
-                        .option(str("B站接口地址", "bilibili 接口地址", "https://index-translate.bilibili.com/v1",
-                                () -> bili.baseUrl, v -> bili.baseUrl = v))
-                        .option(bool("启用 MyMemory", "单独开关 MyMemory 免费翻译", true,
-                                () -> mymemory.enabled, v -> mymemory.enabled = v))
-                        .option(str("MyMemory 名字", "默认 mymemory", "mymemory",
-                                () -> mymemory.name, v -> mymemory.name = v))
-                        .option(str("MyMemory 地址", "mymemory GET 地址（含 {text} 占位）", "https://api.mymemory.translated.net/get?q={text}&langpair={langpair}",
-                                () -> mymemory.isGetType() ? mymemory.endpoint : mymemory.baseUrl, v -> { if (mymemory.isGetType()) mymemory.endpoint = v; else mymemory.baseUrl = v; }))
-                        .build())
-                .group(OptionGroup.createBuilder()
-                        .name(tr("自定义免费槽位"))
-                        .option(bool("启用免费槽位 1", "单独开关自定义免费槽位 1", false,
-                                () -> free1.enabled, v -> free1.enabled = v))
-                        .option(str("免费API 1 名字", "留空 = 不使用", "",
-                                () -> free1.name, v -> free1.name = v))
-                        .option(str("免费API 1 地址", "自填", "",
-                                () -> free1.baseUrl, v -> free1.baseUrl = v))
-                        .collapsed(true)
-                        .build())
-                .group(OptionGroup.createBuilder()
                         .name(tr("在线翻译"))
-                        .option(bool("启用在线翻译", "任意 OpenAI 兼容的云服务：DeepSeek（https://platform.deepseek.com ，模型 deepseek-chat）、硅基流动、各类中转站；地址通常以 /v1 结尾", online.enabled,
+                        .option(bool("启用在线翻译", "任意 OpenAI 兼容的云服务：DeepSeek、硅基流动、各类中转站；地址通常以 /v1 结尾", online.enabled,
                                 () -> online.enabled, v -> { online.enabled = v; kickDetect(online, v); }))
-                        .option(str("模型名", "例如 deepseek-chat", "deepseek-chat",
+                        .option(str("模型名", "留空则不指定，例如 deepseek-chat", "",
                                 () -> online.model, v -> online.model = v))
-                        .option(str("URL", "OpenAI 兼容地址", "https://api.deepseek.com/v1",
+                        .option(str("URL", "OpenAI 兼容地址，例如 https://api.deepseek.com/v1", "",
                                 () -> online.baseUrl, v -> online.baseUrl = v))
                         .option(str("API Key", "明文保存", "",
                                 () -> online.apiKey, v -> online.apiKey = v))
@@ -313,6 +279,40 @@ public final class ChatStudyYaclScreen {
                         .option(str("地址", "默认 http://127.0.0.1:8090/v1", "http://127.0.0.1:8090/v1",
                                 () -> hunyuan.baseUrl, v -> hunyuan.baseUrl = v))
                         .collapsed(true)
+                        .build())
+                .group(OptionGroup.createBuilder()
+                        .name(tr("自定义免费槽位"))
+                        .option(bool("启用免费槽位 1", "单独开关自定义免费槽位 1", false,
+                                () -> free1.enabled, v -> free1.enabled = v))
+                        .option(str("免费API 1 名字", "留空 = 不使用", "",
+                                () -> free1.name, v -> free1.name = v))
+                        .option(str("免费API 1 地址", "自填", "",
+                                () -> free1.baseUrl, v -> free1.baseUrl = v))
+                        .collapsed(true)
+                        .build())
+                .group(OptionGroup.createBuilder()
+                        .name(tr("免费 API"))
+                        .option(bool("启用免费 API", "关掉后所有免费源全部不参与", true,
+                                () -> t.freeApiEnabled, v -> t.freeApiEnabled = v))
+                        .option(bool("启用 Google 翻译", "单独开关 Google GTX 免费翻译", true,
+                                () -> google.enabled, v -> google.enabled = v))
+                        .option(str("Google 翻译地址", "Google GTX GET 地址（含 {text} 占位）",
+                                "https://translate.googleapis.com/translate_a/single?client=gtx&sl={source}&tl={target}&dt=t&q={text}",
+                                () -> google.endpoint, v -> google.endpoint = v))
+                        .option(bool("启用 Microsoft Edge", "单独开关 Edge 免费翻译", true,
+                                () -> edge.enabled, v -> edge.enabled = v))
+                        .option(bool("启用 B站 Index-Translate", "单独开关 B站免费翻译", true,
+                                () -> bili.enabled, v -> bili.enabled = v))
+                        .option(str("B站接口名字", "默认 bilibili", "bilibili",
+                                () -> bili.name, v -> bili.name = v))
+                        .option(str("B站接口地址", "bilibili 接口地址", "https://index-translate.bilibili.com/v1",
+                                () -> bili.baseUrl, v -> bili.baseUrl = v))
+                        .option(bool("启用 MyMemory", "单独开关 MyMemory 免费翻译", true,
+                                () -> mymemory.enabled, v -> mymemory.enabled = v))
+                        .option(str("MyMemory 名字", "默认 mymemory", "mymemory",
+                                () -> mymemory.name, v -> mymemory.name = v))
+                        .option(str("MyMemory 地址", "mymemory GET 地址（含 {text} 占位）", "https://api.mymemory.translated.net/get?q={text}&langpair={langpair}",
+                                () -> mymemory.isGetType() ? mymemory.endpoint : mymemory.baseUrl, v -> { if (mymemory.isGetType()) mymemory.endpoint = v; else mymemory.baseUrl = v; }))
                         .build())
                 .group(OptionGroup.createBuilder()
                         .name(tr("限流与健康诊断"))
