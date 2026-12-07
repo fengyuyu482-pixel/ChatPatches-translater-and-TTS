@@ -811,9 +811,9 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 		var ch = this.minecraft.gui.getChat();
 		double s = ch.getScale();
 		if (s <= 0) {
-			return this.width;
+			return net.minecraft.util.Mth.floor(ch.getWidth());
 		}
-		return net.minecraft.util.Mth.floor(ch.getWidth() / s);
+		return net.minecraft.util.Mth.floor(ch.getWidth() * s);
 	}
 
 
