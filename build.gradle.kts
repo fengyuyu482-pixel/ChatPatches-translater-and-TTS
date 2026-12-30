@@ -130,6 +130,7 @@ dependencies {
         }
     }
 
+    modstitchModImplementation("dev.isxander:yet-another-config-lib:${d("yacl")}-fabric")
     modstitchModImplementation("com.terraformersmc:modmenu:${d("modmenu")}")
 
     implementation(kotlin("stdlib-jdk8"))

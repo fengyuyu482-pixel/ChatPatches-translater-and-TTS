@@ -200,7 +200,7 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 	@Inject(method = "init", at = @At("TAIL"))
 	protected void initSearchWidgets(CallbackInfo ci) {
 		chatpatches$gear = this.addRenderableWidget(new obro1961.chatpatches.gui.GearIcon(
-			b -> this.minecraft.setScreen(obro1961.chatpatches.gui.StudySettingsScreen.build(this))));
+			b -> this.minecraft.setScreen(obro1961.chatpatches.gui.ChatStudyYaclScreen.build(this))));
 		chatpatches$positionGear();
 		searchButton = new SearchButton(2, height - 35,
 			me -> {

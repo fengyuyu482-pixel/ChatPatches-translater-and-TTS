@@ -18,11 +18,9 @@ final class SettingsDraft {
     final Config display = new Config();
     final List<ApiProvider> translations = new ArrayList<>(), voices = new ArrayList<>();
     private final Set<ApiProvider> added = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Set<ApiProvider> changed = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<ApiProvider,String> oldUrls = new IdentityHashMap<>();
     private final Map<ApiProvider,String> oldKeys = new IdentityHashMap<>();
     private final Set<ApiProvider> replaced = Collections.newSetFromMap(new IdentityHashMap<>());
-    boolean dirty;
 
     static <T> T copy(T source, Class<T> type) {
         return GSON.fromJson(GSON.toJsonTree(source), type);
@@ -55,14 +53,6 @@ final class SettingsDraft {
         }
     }
 
-    private static ApiProvider persisted(ApiProvider after, ApiProvider before, List<ApiProvider> live) {
-        if (after == null) return null;
-        var out = copy(after, ApiProvider.class);
-        // Switching a preferred provider belongs to the outer settings draft.
-        out.enabled = before != null && live.stream().anyMatch(p -> p != null && p.slot == before.slot && p.enabled);
-        return out;
-    }
-
     private static void syncRow(List<ApiProvider> rows, ApiProvider before, ApiProvider after) {
         if (before == null) {
             if (after != null) rows.add(after);
@@ -71,12 +61,23 @@ final class SettingsDraft {
     }
 
     void commit(Subscriptions.Entry before, Subscriptions.Entry after) {
+        commitSubscription(before, after, t.activeProvider, t.outgoingProvider, r.activeProvider);
+    }
+
+    void commitSubscription(Subscriptions.Entry before, Subscriptions.Entry after,
+                            String inbound, String outbound, String voiceFirst) {
         var chat = copy(ConfigStore.translate(), TranslateConfig.class);
         var voice = copy(ConfigStore.readAloud(), ReadAloudConfig.class);
-        var live = new Subscriptions.Entry(persisted(after.chat(), before.chat(), chat.providers),
-                persisted(after.speech(), before.speech(), voice.providers));
+        chat.activeProvider = inbound;
+        chat.outgoingProvider = outbound;
+        voice.activeProvider = voiceFirst;
+        var live = new Subscriptions.Entry(after.chat() == null ? null : copy(after.chat(), ApiProvider.class),
+                after.speech() == null ? null : copy(after.speech(), ApiProvider.class));
         Subscriptions.update(chat, voice, before, live);
         ConfigStore.applySettings(chat, voice);
+        t.activeProvider = inbound;
+        t.outgoingProvider = outbound;
+        r.activeProvider = voiceFirst;
         Subscriptions.update(t, r, before, after);
         syncRow(translations, before.chat(), after.chat());
         syncRow(voices, before.speech(), after.speech());
@@ -85,11 +86,8 @@ final class SettingsDraft {
 
     static boolean blank(String s) { return s == null || s.isBlank(); }
 
-    boolean touched(ApiProvider p) { return changed.contains(p); }
 
     void touch(ApiProvider p) {
-        dirty = true;
-        changed.add(p);
         if (!added.remove(p)) return;
         if (translations.contains(p)) {
             p.slot = ++t.nextSlot;
@@ -118,7 +116,6 @@ final class SettingsDraft {
         replaced.add(p);
         p.apiKey = value.trim();
     }
-    boolean changedKey(ApiProvider p) { return replaced.contains(p); }
     boolean needsNewKey(ApiProvider p) {
         return !blank(p.apiKey) && !replaced.contains(p) && oldUrls.containsKey(p) && !Objects.equals(oldUrls.get(p), destination(p));
     }

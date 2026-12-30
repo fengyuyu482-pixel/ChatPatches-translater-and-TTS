@@ -1,5 +1,9 @@
 # Changelog
 
+## Chat Patches `2.7.1` for Minecraft 1.21.11 on Fabric
+- Restore the four YACL categories and language picker for both the chat gear and Mod Menu. Requires YACL v3.
+- Keep paired subscription storage, model selection and per-direction preferences in YACL.
+
 ## Chat Patches `2.7.0` for Minecraft 1.21.11 on Fabric
 - Save named API connections independently of other settings. Pair chat and speech with separate models and a single credential.
 - Pick preferred services from the saved list. Preserve legacy entries, per-direction routing and independent fallback settings.

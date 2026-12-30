@@ -8,7 +8,7 @@ import java.util.UUID;
 final class SubscriptionEditor {
     final Subscriptions.Entry before;
     final ApiProvider chat, speech;
-    boolean dirty, replaced;
+    boolean replaced;
 
     SubscriptionEditor(Subscriptions.Entry item) {
         before = item;
@@ -26,15 +26,11 @@ final class SubscriptionEditor {
         chat.apiKey = replaced ? value.trim() : before.owner() == null ? "" : before.owner().apiKey;
     }
 
-    private boolean enabled(ApiProvider draft, ApiProvider live) {
-        return draft.enabled || live != null && live.enabled;
-    }
-
     String error() {
         if (!ApiEndpoint.valid(chat.baseUrl)) return "s.badUrl";
         if (moved() && !replaced && !SettingsDraft.blank(chat.apiKey)) return "s.replaceKey";
-        boolean usingChat = enabled(chat, ConfigStore.find(Integer.toString(chat.slot)));
-        boolean usingSpeech = enabled(speech, ConfigStore.findSpeak(Integer.toString(speech.slot)));
+        boolean usingChat = chat.enabled;
+        boolean usingSpeech = speech.enabled;
         if ((usingChat && SettingsDraft.blank(chat.model)) || (usingSpeech && SettingsDraft.blank(speech.ttsModel))) return "s.noModelName";
         if ((usingChat || usingSpeech) && SettingsDraft.blank(chat.apiKey)
                 && !ApiEndpoint.local(chat.baseUrl) && !"none".equals(chat.authMode)) return "s.noKey";

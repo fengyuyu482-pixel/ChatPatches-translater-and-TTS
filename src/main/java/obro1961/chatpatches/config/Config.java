@@ -207,7 +207,7 @@ public class Config {
     }
 
     public Screen getConfigScreen(Screen parent) {
-        return obro1961.chatpatches.gui.StudySettingsScreen.build(parent);
+        return obro1961.chatpatches.gui.ChatStudyYaclScreen.build(parent);
     }
 
     /**

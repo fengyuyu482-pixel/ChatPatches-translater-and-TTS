@@ -106,5 +106,5 @@ Các nguồn dịch miễn phí đã được **bật sẵn**, không cần API 
 
 1. **[Fabric Loader](https://fabricmc.net/use/)** ≥ `0.19.0`
 2. **[Fabric API](https://modrinth.com/mod/fabric-api)**
-
+3. **[Yet Another Config Lib (YACL)](https://modrinth.com/mod/yacl)** v3
 *(Tùy chọn: [Mod Menu](https://modrinth.com/mod/modmenu))*

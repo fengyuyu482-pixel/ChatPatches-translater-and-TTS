@@ -106,5 +106,5 @@ Los motores gratuitos vienen **activados por defecto** sin necesidad de clave AP
 
 1. **[Fabric Loader](https://fabricmc.net/use/)** ≥ `0.19.0`
 2. **[Fabric API](https://modrinth.com/mod/fabric-api)**
-
+3. **[Yet Another Config Lib (YACL)](https://modrinth.com/mod/yacl)** v3
 *(Opcional: [Mod Menu](https://modrinth.com/mod/modmenu))*
