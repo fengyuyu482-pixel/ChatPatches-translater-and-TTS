@@ -52,10 +52,7 @@ public final class ServiceWatchdog {
 
     /** 只清掉这一个服务的全部记忆（在线、离线、已提示未配置）。 */
     public static void resetFor(ApiProvider p) {
-        Ref ref = refFor(p, false);
-        if (ref == null) {
-            ref = refFor(p, true);
-        }
+        Ref ref = refFor(p, ConfigStore.readAloud().providers.contains(p));
         if (ref != null) {
             String key = ref.key();
             ONLINE.remove(key);
@@ -105,11 +102,9 @@ public final class ServiceWatchdog {
     }
 
     /** 探测结果为“连不上”的服务：降级链可以直接跳过它。 */
-    public static boolean isKnownDown(ApiProvider p) {
-        Ref ref = refFor(p, false);
-        if (ref == null) {
-            ref = refFor(p, true);
-        }
+    public static boolean isKnownDown(ApiProvider p, boolean tts) {
+        if (!ConfigStore.translate().connectCheckEnabled) return false;
+        Ref ref = refFor(p, tts);
         return ref != null && OFFLINE.contains(ref.key());
     }
 
@@ -174,6 +169,7 @@ public final class ServiceWatchdog {
             return true;
         }
         if ("piper".equalsIgnoreCase(type)) {
+            if (obro1961.chatpatches.tts.PiperTtsProvider.hasHttp(p)) return true;
             return p.extraBody != null
                     && p.extraBody.get("piper_exe") != null
                     && p.extraBody.get("piper_model") != null;
@@ -229,6 +225,12 @@ public final class ServiceWatchdog {
      * 翻译源和朗读源分开判断，避免「在线朗读」被当成「在线翻译」。
      */
     private static Ref refFor(ApiProvider p, boolean tts) {
+        if (p == null || (tts && "local".equalsIgnoreCase(p.type))) return null;
+        Ref ref = category(p, tts);
+        return ref == null ? null : new Ref(ref.key() + "." + p.slot, ref.nameKey());
+    }
+
+    private static Ref category(ApiProvider p, boolean tts) {
         if (p == null) {
             return null;
         }

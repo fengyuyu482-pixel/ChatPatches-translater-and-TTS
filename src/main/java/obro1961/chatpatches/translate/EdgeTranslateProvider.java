@@ -131,27 +131,7 @@ public class EdgeTranslateProvider implements TranslateProvider {
     }
 
     public static String edgeLangCode(String lang) {
-        if (lang == null || lang.isBlank()) {
-            return null;
-        }
-        String trimmed = lang.trim();
-        String low = trimmed.toLowerCase(java.util.Locale.ROOT);
-        if (low.contains("繁") || low.equals("zh_tw") || low.equals("zh-tw") || low.equals("zh_hk") || low.equals("zh-hant")) {
-            return "zh-Hant";
-        }
-        LanguageRegistry.Lang reg = Language.find(trimmed);
-        if (reg != null) {
-            if ("cmn".equals(reg.id) || "zh".equalsIgnoreCase(reg.iso639_1)) {
-                return "zh-Hans";
-            }
-            if (reg.iso639_1 != null && !reg.iso639_1.isBlank()) {
-                return reg.iso639_1;
-            }
-        }
-        if (low.contains("中文") || low.equals("zh") || low.startsWith("zh-") || low.startsWith("zh_")) {
-            return "zh-Hans";
-        }
-        return null;
+        return LanguageRegistry.forProvider("edge", lang);
     }
 
     @Override

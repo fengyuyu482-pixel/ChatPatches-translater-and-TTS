@@ -7,8 +7,7 @@ import javax.sound.sampled.DataLine;
 import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.SourceDataLine;
 import java.io.ByteArrayInputStream;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -34,10 +33,13 @@ public final class AudioPlayer {
     private static final int PCM_SAMPLE_SIZE_BITS = 16;
     private static final int PCM_CHANNELS = 1;
 
-    private record Job(byte[] audio, boolean pcm) {
+    /** One ticket follows a message from receipt to playback, including async translation. */
+    public record Ticket(long generation, long deadline, boolean manual) {
+        public boolean expired() { return deadline != 0 && System.nanoTime() - deadline >= 0; }
     }
 
-    private final BlockingQueue<Job> queue = new ArrayBlockingQueue<>(64);
+    private record Job(byte[] audio, boolean pcm, Ticket ticket) {}
+    private final LinkedBlockingDeque<Job> queue = new LinkedBlockingDeque<>(64);
     private final AtomicLong played = new AtomicLong();
     private final AtomicLong dropped = new AtomicLong();
 
@@ -63,18 +65,34 @@ public final class AudioPlayer {
 
     // ---- 对外 ----
 
-    /** 入队一段音频。队列满就丢掉（宁可漏读一句，也不能卡住聊天线程）。 */
-    public void enqueue(byte[] audio, boolean pcm) {
-        if (audio == null || audio.length == 0 || muted) {
-            return;
+    public Ticket ticket(boolean manual, int seconds) {
+        return new Ticket(stopToken, manual || seconds <= 0 ? 0 :
+                System.nanoTime() + TimeUnit.SECONDS.toNanos(Math.min(60, seconds)), manual);
+    }
+
+    public boolean accepts(Ticket ticket) {
+        return running && !muted && ticket.generation() == stopToken && !ticket.expired();
+    }
+
+    public synchronized void enqueue(byte[] audio, boolean pcm, Ticket ticket) {
+        if (audio == null || audio.length == 0 || !accepts(ticket)) return;
+        var job = new Job(audio, pcm, ticket);
+        if (queue.remainingCapacity() == 0) {
+            queue.removeIf(old -> !accepts(old.ticket()));
+            if (queue.remainingCapacity() == 0 && (ticket.manual() || ticket.deadline() != 0)) {
+                for (Job old : queue) {
+                    if (!old.ticket().manual() && queue.remove(old)) {
+                        dropped.incrementAndGet();
+                        break;
+                    }
+                }
+            }
         }
-        if (!queue.offer(new Job(audio, pcm))) {
-            dropped.incrementAndGet();
-        }
+        if (!queue.offerLast(job)) dropped.incrementAndGet();
     }
 
     /** 立刻停下当前播放，并清空排队。 */
-    public void stopAll() {
+    public synchronized void stopAll() {
         stopToken++;
         queue.clear();
         SourceDataLine l = current;
@@ -107,6 +125,8 @@ public final class AudioPlayer {
     /** 0.0 ~ 2.0，1.0 是原音量。 */
     public void setVolume(float v) {
         this.volume = Math.max(0f, Math.min(2f, v));
+        SourceDataLine line = current;
+        if (line != null) applyVolume(line);
     }
 
     public float volume() {
@@ -146,6 +166,10 @@ public final class AudioPlayer {
             if (job == null) {
                 continue;
             }
+            if (!accepts(job.ticket())) {
+                dropped.incrementAndGet();
+                continue;
+            }
             try {
                 playOne(job);
                 played.incrementAndGet();
@@ -156,7 +180,7 @@ public final class AudioPlayer {
     }
 
     private void playOne(Job job) throws Exception {
-        long myToken = stopToken;
+        long myToken = job.ticket().generation();
         // ★ 播放层留证据：音频字节数 + 格式 + token。排查"读什么都出同一句"时，
         // 需要区分"合成错了"还是"播放错了"。
         long t0 = System.currentTimeMillis();
@@ -179,9 +203,12 @@ public final class AudioPlayer {
         SourceDataLine line = (SourceDataLine) AudioSystem.getLine(info);
         line.open(format);
         boolean hwGain = applyVolume(line);
-        line.start();
-        current = line;
         try {
+            synchronized (this) {
+                if (!accepts(job.ticket())) return;
+                current = line;
+                line.start();
+            }
             byte[] buf = new byte[4096];
             int n;
             while (myToken == stopToken && (n = in.read(buf)) > 0) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Chat Patches `2.4.1` for Minecraft 1.21.11 on Fabric
+- Keep the settings button and click target together across chat scales and GUI sizes.
+- Protect original tokens once and distinguish cancelled translations from failures.
+- Bound automatic speech age, invalidate stopped jobs and honor voice settings.
+- Resolve provider-specific translation codes, names, speech locales and voice mappings from the language registry.
+
 ## Chat Patches `8.0.0` for Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1-3 on Fabric, Quilt
 - Honestly idk why we've been in alpha for so long - it's dumb - so we're back to full releases!
 - Signatures (`.asc` files) are now uploaded with Modrinth releases for added security!

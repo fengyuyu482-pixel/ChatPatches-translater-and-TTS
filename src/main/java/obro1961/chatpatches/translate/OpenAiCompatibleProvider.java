@@ -208,23 +208,33 @@ public class OpenAiCompatibleProvider implements TranslateProvider {
     /** 可见性放宽到 public 是为了让自测能钉住"提示词里不许出现中文语言名"这条。 */
     public static String systemPrompt(String sourceLanguage, String targetLanguage,
                                       List<String> glossaryHints, String styleNote) {
+        return systemPrompt("openai", sourceLanguage, targetLanguage, glossaryHints, styleNote);
+    }
+
+    private static String label(String key, String raw) {
+        String name = LanguageRegistry.forProvider(key, raw);
+        return name == null ? Language.promptName(raw) : name;
+    }
+
+    private static String systemPrompt(String key, String sourceLanguage, String targetLanguage,
+                                       List<String> glossaryHints, String styleNote) {
         String src = (sourceLanguage == null || sourceLanguage.isBlank()
                 || "auto".equalsIgnoreCase(sourceLanguage)
                 || "自动检测".equals(sourceLanguage.trim()))
                 ? "The text may be in any language; detect it yourself."
-                : "The source language is " + ScriptDetector.promptLanguageName(sourceLanguage) + ".";
+                : "The source language is " + label(key, sourceLanguage) + ".";
         StringBuilder sb = new StringBuilder();
         sb.append("You are a translation engine for in-game chat. ").append(src)
                 // ★ 目标语言必须用【英语名】发给模型 ✗ 中文名会被当成"翻成中文"
                 //   实测（同一个端点）：写「越南语」时 oh 出来是「不错」；
                 //   写 Vietnamese 才对（oh → ồ、yes → Vâng）✓
                 .append(" Translate the text into ")
-                .append(ScriptDetector.promptLanguageName(targetLanguage)).append(".")
+                .append(label(key, targetLanguage)).append(".")
                 .append(" The text is casual chat: often fragmented, misspelled, or abbreviated."
                         + " Translate the INTENDED meaning naturally, do not translate word by word.")
                 .append(" Keep player names, numbers, item names and game terms unchanged.")
                 .append(" Output ONLY the translation in ")
-                .append(ScriptDetector.promptLanguageName(targetLanguage))
+                .append(label(key, targetLanguage))
                 .append(", no quotes, no explanation.");
         if (glossaryHints != null && !glossaryHints.isEmpty()) {
             sb.append("\nTerm hints (MUST follow these exact meanings): ")
@@ -254,7 +264,7 @@ public class OpenAiCompatibleProvider implements TranslateProvider {
         JsonArray msgs = new JsonArray();
         JsonObject sys = new JsonObject();
         sys.addProperty("role", "system");
-        sys.addProperty("content", systemPrompt(sourceLanguage, targetLanguage, glossaryHints, styleNote));
+        sys.addProperty("content", systemPrompt(LanguageSupport.providerKey(cfg), sourceLanguage, targetLanguage, glossaryHints, styleNote));
         JsonObject usr = new JsonObject();
         usr.addProperty("role", "user");
         usr.addProperty("content", user.toString());

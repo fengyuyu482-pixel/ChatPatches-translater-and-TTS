@@ -38,7 +38,7 @@ public final class Language {
     public static final String EN = "英语";
 
     /** 用户自定义：别名 → 规范名（来自 1-translate.json 的 languages 数组）。 */
-    private static final Map<String, String> CUSTOM = new LinkedHashMap<>();
+    private static volatile Map<String, String> CUSTOM = Map.of();
 
     /** MC 官方语言表：locale → 界面上显示的名字（由 GUI 启动时灌进来）。 */
     private static final Map<String, String> MC_DISPLAY = new LinkedHashMap<>();
@@ -82,17 +82,14 @@ public final class Language {
      * @return 认不出返回 {@code null} —— <b>不编造</b>
      */
     public static LanguageRegistry.Lang find(String raw) {
+        return LanguageRegistry.resolve(expandAlias(raw));
+    }
+
+    static String expandAlias(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        String custom = CUSTOM.get(key(raw));
-        if (custom != null) {
-            LanguageRegistry.Lang byCustom = LanguageRegistry.resolve(custom);
-            if (byCustom != null) {
-                return byCustom;
-            }
-        }
-        return LanguageRegistry.resolve(raw);
+        return CUSTOM.getOrDefault(key(raw), raw);
     }
 
     /**
@@ -171,10 +168,8 @@ public final class Language {
      * <p>认不出时返回原值 —— 至少比返回 {@code "English"} 更接近用户意图。
      */
     public static String promptName(String raw) {
-        LanguageRegistry.Lang l = find(raw);
-        if (l != null && l.promptName != null && !l.promptName.isBlank()) {
-            return l.promptName;
-        }
+        String name = LanguageRegistry.forProvider("openai", raw);
+        if (name != null && !name.isBlank()) return name;
         return raw == null || raw.isBlank() ? "English" : raw;
     }
 
@@ -214,7 +209,7 @@ public final class Language {
         LanguageRegistry.Lang l = find(raw);
         if (l != null && l.display != null && !l.display.isBlank()) {
             // 玩家用的可能就是某个地区变体，优先显示那个变体的原生名
-            return l.displayFor(raw);
+            return l.displayFor(LanguageRegistry.preferredLocale(raw));
         }
         String direct = MC_DISPLAY.get(key(raw));
         return direct != null && !direct.isBlank() ? direct : raw;
@@ -257,8 +252,9 @@ public final class Language {
      * 规范名认不出就忽略该项并留日志 —— <b>不静默接受错值</b>。
      */
     public static synchronized void setCustom(List<String> entries) {
-        CUSTOM.clear();
+        var aliases = new LinkedHashMap<String, String>();
         if (entries == null) {
+            CUSTOM = Map.of();
             return;
         }
         for (String raw : entries) {
@@ -282,9 +278,10 @@ public final class Language {
                 continue;
             }
             if (!alias.isEmpty()) {
-                CUSTOM.put(key(alias), c);
+                aliases.put(key(alias), canonical);
             }
         }
+        CUSTOM = Map.copyOf(aliases);
     }
 
     /** 当前自定义了多少条（排错用）。 */

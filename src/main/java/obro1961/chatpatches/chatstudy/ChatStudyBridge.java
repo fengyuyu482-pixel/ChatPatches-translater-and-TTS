@@ -16,6 +16,11 @@ import obro1961.chatpatches.translate.Glossary;
 import obro1961.chatpatches.translate.TranslationManager;
 import obro1961.chatpatches.util.ChatUtil;
 import obro1961.chatpatches.tts.AudioPlayer;
+import obro1961.chatpatches.tts.AudioPlayer.Ticket;
+import obro1961.chatpatches.tts.SpeechCache;
+import obro1961.chatpatches.tts.EngineCaps;
+import obro1961.chatpatches.translate.LanguageRegistry;
+import java.util.concurrent.ThreadPoolExecutor;
 import obro1961.chatpatches.tts.OpenAiTtsProvider;
 import obro1961.chatpatches.tts.ReadAloudConfig;
 import obro1961.chatpatches.tts.SpeechPolicy;
@@ -75,7 +80,8 @@ public final class ChatStudyBridge {
      * <p>语音合成要起外部进程，一句要几百毫秒到一秒多；如果跟翻译共用一条线程，
      * 读一句话就会把翻译堵住一秒。
      */
-    private static ExecutorService ttsWorker;
+    private static ThreadPoolExecutor ttsWorker;
+    private static final SpeechCache speechCache = new SpeechCache();
 
     /**
      * ★ 是否正在"灌回历史"。
@@ -327,10 +333,20 @@ public final class ChatStudyBridge {
                 t.setDaemon(true);
                 return t;
             });
-            ttsWorker = Executors.newSingleThreadExecutor(r -> {
+            ttsWorker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+                    new java.util.concurrent.ArrayBlockingQueue<>(64), r -> {
                 Thread t = new Thread(r, "chatpatch-tts");
                 t.setDaemon(true);
                 return t;
+            }, (task, pool) -> {
+                if (pool.isShutdown() || !(task instanceof SpeechTask next)) return;
+                // A manual read must not be evicted by automatic chat.
+                for (Runnable old : pool.getQueue()) {
+                    if (old instanceof SpeechTask item && !item.ticket.manual()
+                            && (!player.accepts(item.ticket) || next.ticket.manual() || next.ticket.deadline() != 0)
+                            && pool.remove(old)) break;
+                }
+                if (!pool.isShutdown()) pool.getQueue().offer(task);
             });
 
             pipeline = new ChatStudyPipeline<>(new McSink(), new McTranslator(), worker);
@@ -444,6 +460,11 @@ public final class ChatStudyBridge {
             });            obro1961.chatpatches.util.I18n.setResolver((key, args) ->
                     net.minecraft.network.chat.Component.translatable(key, args).getString());            TranslationManager.rebuild();
             obro1961.chatpatches.translate.ServiceWatchdog.start();
+            speechCache.clear();
+            if (player != null) {
+                player.setVolume(ConfigStore.readAloud().volume);
+                if (!ConfigStore.readAloud().enabled) stopSpeaking();
+            }
             if (pipeline != null) {
                 pipeline.setConfig(ConfigStore.translate(), ConfigStore.readAloud());
             }
@@ -1744,12 +1765,9 @@ public final class ChatStudyBridge {
         }
         final String trText = translated;
         final String trLang = ConfigStore.translate().targetLanguage;
-        ttsWorker.execute(() -> {
-            doSpeak(s.text(), s.voiceLang());
-            if (trText != null && !trText.isBlank()) {
-                doSpeak(trText, trLang);
-            }
-        });
+        Ticket ticket = player.ticket(true, 0);
+        submitSpeech(ticket, s.text(), s.voiceLang());
+        if (trText != null && !trText.isBlank()) submitSpeech(ticket, trText, trLang);
     }
 
     /**
@@ -1836,14 +1854,25 @@ public final class ChatStudyBridge {
             ChatPatches.LOGGER.warn("[chatpatch] 写删除记号失败: {}", e.toString());
         }
     }
-    public static void stopSpeaking() {
-        if (player != null) {
-            player.stopAll();
+    private record SpeechTask(Ticket ticket, String text, String language) implements Runnable {
+        public void run() {
+            if (player.accepts(ticket)) doSpeak(text, language, ticket);
         }
     }
 
+    private static void submitSpeech(Ticket ticket, String text, String language) {
+        if (player.accepts(ticket) && !ttsWorker.isShutdown()) ttsWorker.execute(new SpeechTask(ticket, text, language));
+    }
+
+    public static void stopSpeaking() {
+        if (player != null) player.stopAll();
+        if (ttsWorker != null) ttsWorker.getQueue().clear();
+        if (pipeline != null) pipeline.resetSpeech();
+        speechCache.clear();
+    }
+
     public static int pendingAudio() {
-        return player == null ? 0 : player.pending();
+        return (player == null ? 0 : player.pending()) + (ttsWorker == null ? 0 : ttsWorker.getQueue().size());
     }
 
     public static void shutdown() {
@@ -1886,23 +1915,13 @@ public final class ChatStudyBridge {
         }
 
         @Override
-        public void speak(String speaker, String text, String voiceLang) {
-            // 自己发出去的话要不要念 —— <b>这个决定不在这里</b>。
-            //
-            // 判断已经搬到 {@code ChatStudyPipeline.planSpeech()}（用 {@code Sink.isSelf}）。
-            // 放在这里就是"同一个决定有两个出口"：pipeline 说读、这里又否掉，
-            // 加规则时很容易只改一处 —— 这条规则以前就是这么被写岔的。
-            //
-            // ★ 朗读没有日志 = 瞎着调试。之前排查"为什么读了表情""为什么念下划线"
-            // 全靠猜，就是因为这一步是黑盒。打出来，下次一眼就能看到到底在读什么。
-            ChatPatches.LOGGER.info("[chatpatch] 朗读: {}", text);
-            // ★ 这一段是在【渲染线程】上被调的（消息从 modifyMessage 下来）。
-            // 语音合成要起外部进程、几百毫秒起步，绝不能在这儿同步做 —— 那会卡住游戏。
-            // 丢给专门的 TTS 线程。
-            final ExecutorService ex = ttsWorker;
-            if (ex != null && !ex.isShutdown()) {
-                ex.execute(() -> doSpeak(text, voiceLang));
-            }
+        public Ticket speechTicket() {
+            return player.ticket(false, ConfigStore.readAloud().maxQueueSeconds);
+        }
+
+        @Override
+        public void speak(String speaker, String text, String voiceLang, Ticket ticket) {
+            submitSpeech(ticket, text, voiceLang);
         }
 
         @Override
@@ -1959,43 +1978,33 @@ public final class ChatStudyBridge {
      */
 
     /** 真正去合成 + 播放。按配置顺序降级。 */
-    private static void doSpeak(String text, String voiceLang) {
-        if (player == null || player.isMuted()) {
-            return;
-        }
-        java.util.List<ApiProvider> speakList = ConfigStore.speakOrder();
-        ChatPatches.LOGGER.info("[chatpatch] 朗读候选: {}", speakList.stream().filter(java.util.Objects::nonNull).map(x -> x.name + "(" + x.type + "," + (x.baseUrl == null ? "" : x.baseUrl) + ",enabled=" + x.enabled + ")").toList());
-        for (ApiProvider p : speakList) {
-            if (p == null || !p.canSpeak()) {
-                continue;
-            }
-            if (obro1961.chatpatches.translate.ServiceWatchdog.isKnownDown(p)) {
-                ChatPatches.LOGGER.info("[chatpatch] {} 已知连不上，跳过", p.name);
-                continue;
-            }
+    private static void doSpeak(String text, String voiceLang, Ticket ticket) {
+        for (ApiProvider p : ConfigStore.speakOrder()) {
+            if (!player.accepts(ticket)) return;
+            if (p == null || !p.canSpeak()) continue;
             try {
-                // ★ 统一入口：查能力表 → 决定“整句一次还是分段并行”、并发度、语言支持
-                obro1961.chatpatches.tts.EngineCaps.Caps caps = obro1961.chatpatches.tts.EngineCaps.of(p);
-                obro1961.chatpatches.tts.SpeechPipeline.Result res =
-                        obro1961.chatpatches.tts.SpeechPipeline.speak(text, caps,
-                                (segText, segLang) -> synthOne(p, segText, segLang, voiceLang), langHintOf(voiceLang));
-                if (res.unsupported()) {
-                    ChatPatches.LOGGER.info("[chatpatch] {} 不支持这句话的语言，跳过", p.name);
-                    continue;
+                int limit = ConfigStore.readAloud().cacheSize;
+                var key = speechCache.key(p, text, voiceLang);
+                byte[] pcm = speechCache.get(key, limit);
+                if (pcm == null) {
+                    if (obro1961.chatpatches.translate.ServiceWatchdog.isKnownDown(p, true)) continue;
+                    var caps = obro1961.chatpatches.tts.EngineCaps.of(p);
+                    var res = obro1961.chatpatches.tts.SpeechPipeline.speak(text, caps,
+                            (segment, lang) -> player.accepts(ticket) ? synthOne(p, segment, LanguageRegistry.speechLanguage(lang, voiceLang)) : null,
+                            langHintOf(voiceLang), "pcm".equalsIgnoreCase(p.format) && switch (EngineCaps.providerKey(p)) {
+                                case "piper" -> obro1961.chatpatches.tts.PiperTtsProvider.hasHttp(p);
+                                case "kokoro", "openai_tts" -> true;
+                                default -> false;
+                            });
+                    pcm = res.pcm();
+                    if (pcm == null || pcm.length == 0) continue;
+                    if (!player.accepts(ticket)) return;
+                    speechCache.put(key, pcm, limit);
                 }
-                if (res.pcm() != null && res.pcm().length > 0) {
-                    ChatPatches.LOGGER.info("[chatpatch] 朗读: {} 分段={} 并发={} 音频={} 字节 PCM",
-                            p.name,
-                            obro1961.chatpatches.tts.SpeechSegmenter.split(text).size(),
-                            caps.concurrency(), res.pcm().length);
-                    player.enqueue(res.pcm(), true);
-                    return;
-                }
-                // 非 WAV（如 mp3）或整句也失败：原样播一次，交给播放层
-                player.enqueue(synthOne(p, text, voiceLang, voiceLang), false);
+                player.enqueue(pcm, true, ticket);
                 return;
             } catch (Exception e) {
-                ChatPatches.LOGGER.warn("[chatpatch] 朗读引擎 {} 失败，试下一个: {}", p.name, e.toString());
+                ChatPatches.LOGGER.warn("[chatpatch] 朗读引擎 {} 失败，试下一个: {}", p.name, e.getClass().getSimpleName());
             }
         }
     }
@@ -2006,31 +2015,19 @@ public final class ChatStudyBridge {
     }
 
     /** 单个引擎的一次合成：分段与整句共用，所有类型判断集中在这里。 */
-    private static byte[] synthOne(ApiProvider p, String text, String lang, String langHint) throws Exception {
-        if ("local".equalsIgnoreCase(p.type) || "system".equalsIgnoreCase(p.type)) {
-            return LocalTts.synthesize(text, p.voice, lang);
-        }
-        if ("piper".equalsIgnoreCase(p.type) && !obro1961.chatpatches.tts.PiperTtsProvider.hasHttp(p)) {
+    private static byte[] synthOne(ApiProvider p, String text, String lang) throws Exception {
+        String provider = EngineCaps.providerKey(p);
+        if (provider.equals("system")) return LocalTts.synthesize(text, p.voice, lang);
+        if (provider.equals("piper") && !obro1961.chatpatches.tts.PiperTtsProvider.hasHttp(p)) {
             return new obro1961.chatpatches.tts.PiperTtsProvider(p).synthesize(text, lang);
         }
-        if ("sovits".equalsIgnoreCase(p.type) || (p.baseUrl != null && p.baseUrl.contains("9880"))) {
-            return new obro1961.chatpatches.tts.SovitsTtsProvider(p).synthesize(text, lang);
-        }
-        // OpenAI 兼容（含 piper_server / Kokoro）
-        String url = obro1961.chatpatches.tts.PiperTtsProvider.effectiveUrl(p).isBlank() ? p.baseUrl : obro1961.chatpatches.tts.PiperTtsProvider.effectiveUrl(p);
+        if (provider.equals("sovits")) return new obro1961.chatpatches.tts.SovitsTtsProvider(p).synthesize(text, lang);
+        String url = obro1961.chatpatches.tts.PiperTtsProvider.effectiveUrl(p);
         String voiceName = (p.extraBody != null && p.extraBody.get("voice_name") != null)
                 ? String.valueOf(p.extraBody.get("voice_name")).trim() : "";
-        String configuredVoice = !voiceName.isBlank() ? voiceName : (p.voice == null ? "" : p.voice);
-        String voice = obro1961.chatpatches.tts.ServiceVoices.pick(url, configuredVoice, lang);
-        String origUrl = p.baseUrl;
-        if ("piper".equalsIgnoreCase(p.type)) {
-            p.baseUrl = obro1961.chatpatches.tts.PiperTtsProvider.effectiveUrl(p);
-        }
-        try {
-            return new OpenAiTtsProvider(p).synthesize(text, voice);
-        } finally {
-            p.baseUrl = origUrl;
-        }
+        String configuredVoice = !voiceName.isBlank() && !"auto".equalsIgnoreCase(voiceName) ? voiceName : (p.voice == null ? "" : p.voice);
+        String voice = obro1961.chatpatches.tts.ServiceVoices.pick(url, configuredVoice, lang, provider);
+        return new OpenAiTtsProvider(p).synthesize(text, voice);
     }
 
     // ---- 工具 ----

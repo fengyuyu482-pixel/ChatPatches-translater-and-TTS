@@ -208,4 +208,11 @@ public class ReadAloudConfig {
 
     /** 音频缓存条数（同一句话不重复请求）。 */
     public int cacheSize = 64;
+
+    /** Auto speech only. Zero keeps the original queue without a time limit. */
+    public int maxQueueSeconds = 8;
+
+    public static int synthesisTimeoutMs() {
+        return Math.clamp(obro1961.chatpatches.translate.ConfigStore.readAloud().timeoutMs, 1000, 60000);
+    }
 }

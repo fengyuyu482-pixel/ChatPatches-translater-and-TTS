@@ -19,7 +19,7 @@ import java.util.Set;
  * 语言注册表 —— <b>整个翻译模块的单一事实源</b>。
  *
  * <p>数据来自 {@code assets/chatpatches/languages.json}，是
- * 「Minecraft 官方语言表」与「franc 语言检测库」的交集，共 85 种语言 / 123 个 locale 映射。
+ * 「Minecraft 官方语言表」与「franc 语言检测库」的交集，共 85 种语言 / 124 个 locale 映射。
  *
  * <h2>为什么要有它</h2>
  * <p>同一门语言在四个地方有四种写法，散在代码里必然走岔：
@@ -132,8 +132,9 @@ public final class LanguageRegistry {
                 return false;
             }
             return switch (provider.toLowerCase(Locale.ROOT)) {
-                case "hunyuan" -> providers.hunyuan;
-                case "deepseek" -> providers.deepseek;
+                case "hunyuan", "local" -> providers.hunyuan;
+                case "deepseek", "openai" -> providers.deepseek;
+                case "google", "edge" -> formatted(this, provider, id) != null;
                 case "bilibili", "bili" -> providers.bilibili;
                 case "mymemory" -> providers.mymemory != null && !providers.mymemory.isBlank();
                 default -> false;
@@ -174,18 +175,41 @@ public final class LanguageRegistry {
         public String mymemory;
     }
 
+    /** Wire format and locale-specific exceptions are owned by the same resource as language IDs. */
+    private static final class Format {
+        String langField = "";
+        Map<String,String> overrides = Map.of();
+    }
+
     /** 加载好的一份快照。 */
     private static final class Snapshot {
-        static final Snapshot EMPTY = new Snapshot("", Map.of(), Map.of(), Set.of(), List.of());
+        static final Snapshot EMPTY = new Snapshot("", Map.of(), Map.of(), Set.of(), List.of(), new Raw());
 
         final String version;
         final Map<String, Lang> byId;
         final Map<String, String> localeToId;
         final Set<String> unsupportedLocales;
         final List<Lang> ordered;
+        final Map<String, Format> formats;
+        final Map<String, String> aliases;
 
         Snapshot(String version, Map<String, Lang> byId, Map<String, String> localeToId,
-                 Set<String> unsupportedLocales, List<Lang> ordered) {
+                 Set<String> unsupportedLocales, List<Lang> ordered, Raw raw) {
+            this.formats = Map.copyOf(raw.providers);
+            var names = new LinkedHashMap<String,String>(raw.languageAliases);
+            for (Lang entry : ordered) {
+                String locale = entry.mcPrimaryLocale == null ? "" : normalizeLocale(entry.mcPrimaryLocale);
+                if ((entry.iso639_1 == null || entry.iso639_1.isBlank()) && locale.matches("[a-z]{2}_.+")) {
+                    entry.iso639_1 = locale.substring(0, 2);
+                }
+                if (entry.iso639_1 != null && !entry.iso639_1.isBlank()) {
+                    String previous = names.putIfAbsent(entry.iso639_1, entry.id);
+                    if (previous != null && !entry.id.equals(previous) && !entry.id.equals(localeToId.get(previous))) {
+                        LOGGER.warn("[chatpatch] ambiguous language code {}", entry.iso639_1);
+                    }
+                }
+            }
+            this.aliases = Map.copyOf(names);
             this.version = version;
             this.byId = byId;
             this.localeToId = localeToId;
@@ -200,6 +224,8 @@ public final class LanguageRegistry {
         List<Lang> languages;
         Map<String, String> localeToId;
         List<String> unsupportedLocales;
+        Map<String, Format> providers = Map.of();
+        Map<String, String> languageAliases = Map.of();
     }
 
     // ==================== 加载 ====================
@@ -271,7 +297,7 @@ public final class LanguageRegistry {
                     Collections.unmodifiableMap(byId),
                     Collections.unmodifiableMap(localeMap),
                     Collections.unmodifiableSet(unsupported),
-                    List.copyOf(ordered)
+                    List.copyOf(ordered), raw
             );
 
             LOGGER.info("[chatpatch] {}", summary());
@@ -328,6 +354,7 @@ public final class LanguageRegistry {
         }
         String s = raw.trim();
 
+        s = snap.aliases.getOrDefault(normalizeLocale(s), s);
         Lang direct = byId(s);
         if (direct != null) {
             return direct;
@@ -354,6 +381,71 @@ public final class LanguageRegistry {
             }
         }
         return null;
+    }
+
+    public static Set<String> explicitCodes(String provider) {
+        Format format = snap.formats.get(provider);
+        return format == null ? Set.of() : Set.copyOf(format.overrides.values());
+    }
+
+    /** Used by segmented TTS. Preserve the chosen region only when it matches this segment. */
+    public static String speechLanguage(String segment, String hint) {
+        if (segment == null || segment.isBlank()) return hint;
+        Lang lang = resolve(segment);
+        if (lang == null) return segment;
+        if (lang == Language.find(hint)) return hint;
+        var cfg = ConfigStore.translate();
+        if (cfg == null) return segment;
+        if (lang == Language.find(cfg.sourceLanguage)) return cfg.sourceLanguage;
+        if (lang == Language.find(cfg.targetLanguage)) return cfg.targetLanguage;
+        return segment;
+    }
+
+    /** Keep the selected Minecraft region when a registered alias refers to a locale. */
+    public static String preferredLocale(String input) {
+        String raw = Language.expandAlias(input);
+        Lang entry = resolve(raw);
+        if (entry == null) return null;
+        String key = normalizeLocale(raw);
+        key = snap.aliases.getOrDefault(key, key);
+        return entry.id.equals(snap.localeToId.get(key)) ? key : entry.mcPrimaryLocale;
+    }
+
+    /** Resolve an interface name without erasing a selected locale such as zh_tw. */
+    public static String forProvider(String provider, String input) {
+        if (provider == null || input == null || input.isBlank()) return null;
+        String raw = Language.expandAlias(input);
+        String key = normalizeLocale(raw);
+        key = snap.aliases.getOrDefault(key, key);
+        Lang entry = resolve(raw);
+        if (entry == null) {
+            // Some engines also declare codes absent from the Minecraft language picker.
+            Format spec = snap.formats.get(provider);
+            return spec == null ? null : spec.overrides.get(key);
+        }
+        return formatted(entry, provider, key);
+    }
+
+    private static String formatted(Lang entry, String provider, String key) {
+        Format spec = snap.formats.get(provider);
+        if (spec == null) return null;
+        String override = spec.overrides.getOrDefault(key, spec.overrides.get(entry.id));
+        if (override != null) return override.isBlank() ? null : override;
+        String code = entry.iso639_1 == null ? entry.id : entry.iso639_1;
+        String locale = entry.id.equals(snap.localeToId.get(key)) ? key : entry.mcPrimaryLocale;
+        return switch (spec.langField) {
+            case "promptName" -> entry.promptName;
+            case "providers.mymemory" -> entry.mymemoryCode();
+            case "iso" -> entry.iso639_1;
+            case "code" -> code;
+            case "locale", "mcLocale" -> {
+                if (locale == null || !locale.matches("[a-z]{2,3}_[a-z]{2}")) yield code;
+                int split = locale.indexOf('_');
+                String separator = spec.langField.equals("locale") ? "-" : "_";
+                yield locale.substring(0, split) + separator + locale.substring(split + 1).toUpperCase(Locale.ROOT);
+            }
+            default -> null;
+        };
     }
 
     /** 这条 locale 是不是已知「不支持」的（虚构语 / 方言 / 极小语种）。 */
@@ -470,7 +562,7 @@ public final class LanguageRegistry {
                     Collections.unmodifiableMap(byId),
                     raw.localeToId == null ? Map.of() : Collections.unmodifiableMap(raw.localeToId),
                     raw.unsupportedLocales == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(raw.unsupportedLocales)),
-                    List.copyOf(byId.values())
+                    List.copyOf(byId.values()), raw
             );
         } catch (Exception e) {
             snap = Snapshot.EMPTY;

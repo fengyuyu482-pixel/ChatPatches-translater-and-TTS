@@ -153,7 +153,7 @@ public final class SpeechPolicy {
     }
 
     /** 带防重复判断。同一句话在窗口内只会放行一次。 */
-    public boolean allow(String text) {
+    public synchronized boolean allow(String text) {
         if (text == null) {
             return false;
         }
@@ -167,12 +167,12 @@ public final class SpeechPolicy {
         return true;
     }
 
-    public void reset() {
+    public synchronized void reset() {
         recentlySpoken.clear();
     }
 
     /** 便于统计。 */
-    public Map<String, Long> snapshot() {
+    public synchronized Map<String, Long> snapshot() {
         return new HashMap<>(recentlySpoken);
     }
 }

@@ -96,22 +96,15 @@ public final class ChatStudyYaclScreen {
     private static String resolveMcLanguageCode(String lang) {
         if (lang == null || lang.isBlank()) return null;
         List<MinecraftLanguageCatalog.Entry> entries = MinecraftLanguageCatalog.entries();
+        String locale = obro1961.chatpatches.translate.LanguageRegistry.preferredLocale(lang);
         for (MinecraftLanguageCatalog.Entry e : entries) {
-            if (e.code().equalsIgnoreCase(lang)) {
+            if (e.code().equalsIgnoreCase(locale == null ? lang : locale)) {
                 return e.code();
             }
         }
         for (MinecraftLanguageCatalog.Entry e : entries) {
             if (e.label().equals(lang) || e.nativeName().equals(lang)) {
                 return e.code();
-            }
-        }
-        obro1961.chatpatches.translate.LanguageRegistry.Lang l = obro1961.chatpatches.translate.Language.find(lang);
-        if (l != null && l.mcPrimaryLocale != null && !l.mcPrimaryLocale.isBlank()) {
-            for (MinecraftLanguageCatalog.Entry e : entries) {
-                if (e.code().equalsIgnoreCase(l.mcPrimaryLocale)) {
-                    return e.code();
-                }
             }
         }
         return null;
@@ -410,6 +403,9 @@ public final class ChatStudyYaclScreen {
                                 () -> r.volume, v -> r.volume = v))
                         .option(integer("超时 (ms)", "单次合成超时", r.timeoutMs, 5000, 60000, 1000,
                                 () -> r.timeoutMs, v -> r.timeoutMs = v))
+                        .option(integerKey("chatstudy.ui.opt.maxQueueSeconds", "自动朗读最长等待（秒）",
+                                "chatstudy.ui.desc.maxQueueSeconds", "超时跳过旧消息，0 表示不限。手动朗读不受影响。",
+                                8, 0, 60, 1, () -> r.maxQueueSeconds, v -> r.maxQueueSeconds = v))
                         .option(integer("缓存条数", "0 = 不缓存", r.cacheSize, 0, 256, 8,
                                 () -> r.cacheSize, v -> r.cacheSize = v))
                         .build())

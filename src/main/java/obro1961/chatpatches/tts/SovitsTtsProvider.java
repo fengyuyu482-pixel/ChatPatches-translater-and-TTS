@@ -56,11 +56,8 @@ public class SovitsTtsProvider implements TtsProvider {
     public byte[] synthesize(String text, String langHint) throws Exception {
         String textLang = extra("text_lang");
         if (textLang.isBlank() || "auto".equalsIgnoreCase(textLang)) {
-            String norm = EngineCaps.normalizeLangCode(langHint);
-            textLang = switch (norm == null ? "" : norm) {
-                case "en", "ja", "ko", "yue" -> norm;
-                default -> "zh";
-            };
+            textLang = obro1961.chatpatches.translate.LanguageRegistry.forProvider("sovits", langHint);
+            if (textLang == null) throw new IllegalArgumentException("GPT-SoVITS unsupported language");
         }
         String promptLang = extra("prompt_lang");
         if (promptLang.isBlank()) {
@@ -88,18 +85,16 @@ public class SovitsTtsProvider implements TtsProvider {
             base = base.substring(0, base.length() - 1);
         }
 
+        int timeout = ReadAloudConfig.synthesisTimeoutMs();
         HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/tts"))
-                .timeout(Duration.ofSeconds(30))
+                .timeout(Duration.ofMillis(timeout))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
 
         HttpResponse<byte[]> resp = OpenAiCompatibleProvider.sendBounded(
-                OpenAiCompatibleProvider.sharedHttp(), req, HttpResponse.BodyHandlers.ofByteArray(), 30_000L);
+                OpenAiCompatibleProvider.sharedHttp(), req, HttpResponse.BodyHandlers.ofByteArray(), timeout);
         if (resp.statusCode() != 200) {
-            String rb = new String(resp.body(), java.nio.charset.StandardCharsets.UTF_8);
-            obro1961.chatpatches.ChatPatches.LOGGER.warn("[chatpatch] GPT-SoVITS HTTP {} body={} resp={}",
-                    resp.statusCode(), body, rb.length() > 400 ? rb.substring(0, 400) : rb);
             throw new IllegalStateException("GPT-SoVITS HTTP " + resp.statusCode());
         }
         return resp.body();

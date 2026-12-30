@@ -119,8 +119,8 @@ public final class TranslationVerifier {
         if (r == Reject.OK) {
             return translated;
         }
-        LOGGER.warn("[chatpatch] {} 译文未通过校验（{}），本条丢弃。原文=[{}] 译文=[{}]",
-                who, r.label, shorten(source), shorten(translated));
+        LOGGER.warn("[chatpatch] {} 译文未通过校验（{}），本条丢弃。", who, r.label);
+        if (ConfigStore.translate().debug) LOGGER.info("[chatpatch] 原文=[{}] 译文=[{}]", shorten(source), shorten(translated));
         return null;
     }
 

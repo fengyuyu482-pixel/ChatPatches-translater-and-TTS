@@ -1,6 +1,6 @@
 package obro1961.chatpatches.tts;
 
-import java.util.Locale;
+import obro1961.chatpatches.translate.LanguageRegistry;
 
 /**
  * 在线 TTS 的"按语言选嗓音"。
@@ -16,7 +16,7 @@ import java.util.Locale;
  * <p>解析规则：
  * <ul>
  *   <li>没有 {@code =} → 原样返回（固定嗓音，兼容旧配置）；</li>
- *   <li>有 {@code =} → 按 {@code ;} 或 {@code ,} 切分，键取语言前缀（{@code zh-CN} → {@code zh}）；</li>
+ *   <li>有 {@code =} → 按 {@code ;} 或 {@code ,} 切分，优先匹配地区，其次匹配语言；</li>
  *   <li>找不到对应语言 → 用 {@code default=} 项；再没有就用第一项。</li>
  * </ul>
  */
@@ -34,7 +34,10 @@ public final class VoiceSpec {
         if (s.indexOf('=') < 0) {
             return s;
         }
-        String want = norm(lang);
+        String want = EngineCaps.normalizeLangCode(lang);
+        String locale = LanguageRegistry.forProvider("system", lang);
+        String general = null;
+        String regional = null;
         String first = null;
         String fallback = null;
         for (String part : s.split("[;,]")) {
@@ -42,7 +45,7 @@ public final class VoiceSpec {
             if (i <= 0) {
                 continue;
             }
-            String k = norm(part.substring(0, i));
+            String k = part.substring(0, i).trim().toLowerCase(java.util.Locale.ROOT);
             String v = part.substring(i + 1).trim();
             if (v.isEmpty()) {
                 continue;
@@ -53,29 +56,18 @@ public final class VoiceSpec {
             if (k.equals("default") || k.equals("all") || k.equals("*")) {
                 fallback = v;
             }
-            if (k.equals(want)) {
-                return v;
+            if (want != null && want.equals(EngineCaps.normalizeLangCode(k))) {
+                if (k.matches("[a-z]{2,3}[-_].+")) {
+                    if (locale != null && locale.equalsIgnoreCase(LanguageRegistry.forProvider("system", k))) return v;
+                    if (regional == null) regional = v;
+                } else if (general == null) general = v;
             }
         }
+        if (general != null) return general;
+        if (regional != null) return regional;
         if (fallback != null) {
             return fallback;
         }
         return first == null ? s : first;
-    }
-
-    private static String norm(String lang) {
-        if (lang == null) {
-            return "";
-        }
-        String t = lang.trim().toLowerCase(Locale.ROOT);
-        int cut = t.length();
-        for (int i = 0; i < t.length(); i++) {
-            char c = t.charAt(i);
-            if (c == '-' || c == '_' || c == ' ') {
-                cut = i;
-                break;
-            }
-        }
-        return t.substring(0, cut);
     }
 }

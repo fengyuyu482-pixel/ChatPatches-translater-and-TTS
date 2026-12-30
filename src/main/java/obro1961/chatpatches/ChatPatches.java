@@ -89,7 +89,10 @@ public class ChatPatches implements ClientModInitializer {
 		// testing details (server=hypixel): normal disconnects work on both world and server, manual F3+C crash works on world but NOT server
 		// honestly I don't care if it fails on crashes, its fixable A) through the save interval or B) by fixing the crash's source
 		//stonecutter: * events *
-		ClientPlayConnectionEvents.DISCONNECT.register((network, client) -> ChatLog.serialize());
+		ClientPlayConnectionEvents.DISCONNECT.register((network, client) -> {
+			obro1961.chatpatches.chatstudy.ChatStudyBridge.stopSpeaking();
+			ChatLog.serialize();
+		});
 		ScreenEvents.AFTER_INIT.register((client, screen, sW, sH) -> ChatLog.saveIfPaused(screen));
 		ClientTickEvents./*? if >=26.1 {*//*END_LEVEL_TICK*//*?} else {*/END_WORLD_TICK/*?}*/.register(world -> ChatLog.tickSaveCounter());
 

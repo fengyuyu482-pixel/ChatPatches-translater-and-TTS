@@ -39,13 +39,19 @@ public final class EngineCaps {
             return null;
         }
         String s = lang.trim();
-        var reg = obro1961.chatpatches.translate.Language.find(s);
-        if (reg != null && reg.iso639_1 != null && !reg.iso639_1.isBlank()) {
-            return reg.iso639_1.toLowerCase(Locale.ROOT);
-        }
+        String code = obro1961.chatpatches.translate.DialogLanguages.codeOf(s);
+        if (code != null) return code;
         String low = s.toLowerCase(Locale.ROOT).replace('_', '-');
         int dash = low.indexOf('-');
         return dash > 0 ? low.substring(0, dash) : low;
+    }
+
+    public static String providerKey(ApiProvider p) {
+        String type = p.type == null ? "" : p.type.toLowerCase(Locale.ROOT);
+        if (type.equals("local") || type.equals("system")) return "system";
+        if (type.equals("piper") || type.equals("kokoro") || type.equals("sovits")) return type;
+        if (p.baseUrl != null && p.baseUrl.contains(":9880")) return "sovits";
+        return "openai_tts";
     }
 
     private EngineCaps() {
@@ -56,13 +62,13 @@ public final class EngineCaps {
         if (p == null || p.type == null) {
             return new Caps(null, false, 1);
         }
-        return switch (p.type.toLowerCase(Locale.ROOT)) {
+        return switch (providerKey(p)) {
             // Piper：多线程，换语言靠换音色 → 分段 + 4 并行（语音包由服务端 /health 决定，不写死语言）
             case "piper" -> new Caps(null, true, 4);
             // 系统语音：最后一道兜底，不拦截语种（未知语种由 LocalTts 用系统默认语音兜底念出）
-            case "system", "local" -> new Caps(null, true, 4);
+            case "system" -> new Caps(null, true, 4);
             // GPT-SoVITS：单实例串行，支持多语 → 整句一次
-            case "sovits" -> new Caps(Set.of("zh", "en", "ja", "ko", "yue"), false, 1);
+            case "sovits" -> new Caps(obro1961.chatpatches.translate.LanguageRegistry.explicitCodes("sovits"), false, 1);
             // Kokoro：轻量多语（支持中/英/日等，不锁死仅英文）
             case "kokoro" -> new Caps(null, false, 1);
             // OpenAI 兼容等：全语言，整句一次（避免云端并发限流）

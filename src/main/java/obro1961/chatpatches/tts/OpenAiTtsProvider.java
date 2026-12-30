@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import obro1961.chatpatches.translate.ApiProvider;
-import obro1961.chatpatches.translate.ConfigStore;
 import obro1961.chatpatches.translate.OpenAiCompatibleProvider;
 import obro1961.chatpatches.translate.ProbeResult;
 
@@ -72,7 +71,7 @@ public class OpenAiTtsProvider implements TtsProvider {
 
     /** 用指定嗓音合成（{@code voice} 为空时退回配置里的）。 */
     public byte[] synthesize(String text, String voice) throws Exception {
-        int timeout = ConfigStore.translate() == null ? 20000 : ConfigStore.translate().timeoutMs;
+        int timeout = ReadAloudConfig.synthesisTimeoutMs();
 
         JsonObject body = new JsonObject();
         body.addProperty("model", (cfg.ttsModel == null || cfg.ttsModel.isBlank()) ? "kokoro" : cfg.ttsModel);
@@ -84,6 +83,7 @@ public class OpenAiTtsProvider implements TtsProvider {
         }
         if (cfg.extraBody != null) {
             for (Map.Entry<String, Object> e : cfg.extraBody.entrySet()) {
+                if ("voice_name".equals(e.getKey())) continue; // UI selection, already resolved into voice
                 body.add(e.getKey(), gson.toJsonTree(e.getValue()));
             }
         }

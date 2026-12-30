@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import obro1961.chatpatches.translate.LanguageRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -33,56 +34,48 @@ public final class ServiceVoices {
 
     /** @return 选中的音色；实在选不出返回 null。 */
     public static String pick(String baseUrl, String configured, String lang) {
-        String want = lang == null ? "" : lang.toLowerCase(Locale.ROOT);
+        return pick(baseUrl, configured, lang, "openai_tts");
+    }
 
+    public static String pick(String baseUrl, String configured, String lang, String provider) {
+        String spec = configured == null ? "" : configured.trim();
+        if (spec.contains("=")) spec = VoiceSpec.pick(spec, lang);
         List<String> candidates = new ArrayList<>();
-        if (configured != null) {
-            for (String s : configured.split(",")) {
-                if (!s.isBlank()) {
-                    candidates.add(s.trim());
-                }
-            }
+        for (String value : spec.split(",")) {
+            if (!value.isBlank() && !"auto".equalsIgnoreCase(value.trim())) candidates.add(value.trim());
         }
-        if (!candidates.isEmpty()) {
-            for (String c : candidates) {
-                if (matches(c.toLowerCase(Locale.ROOT), want)) {
-                    return c;
-                }
-            }
-            // ★ 配置的音色没有一种匹配这个语言（常见：只配了英文音色却要念中文）
-            //   先去问服务端要一个匹配的，再退回第一个 —— 否则中文会被英文音色念成乱码
-            for (String remote : listFromHealth(baseUrl)) {
-                if (matches(remote.toLowerCase(Locale.ROOT), want)) {
-                    return remote;
-                }
-            }
-            return candidates.get(0);
-        }
-
-        // 没填：问服务端要列表
-        List<String> remote = listFromHealth(baseUrl);
-        for (String c : remote) {
-            if (matches(c.toLowerCase(Locale.ROOT), want)) {
-                return c;
-            }
-        }
-        return remote.isEmpty() ? null : remote.get(0);
+        if (candidates.size() == 1) return candidates.getFirst();
+        String match = match(candidates, lang, provider);
+        if (match != null) return match;
+        List<String> remote = listFromHealth(baseUrl, lang, provider);
+        match = match(remote, lang, provider);
+        if (match != null) return match;
+        if (!candidates.isEmpty()) return candidates.getFirst();
+        return remote.isEmpty() ? null : remote.getFirst();
     }
 
-    private static boolean matches(String voice, String lang) {
-        if (lang.isBlank()) {
-            return false;
+    private static String match(List<String> candidates, String lang, String provider) {
+        String code = LanguageRegistry.forProvider(provider, lang);
+        String generic = EngineCaps.normalizeLangCode(lang);
+        String fallback = null;
+        for (String candidate : candidates) {
+            String voice = candidate.toLowerCase(Locale.ROOT).replace('-', '_');
+            if (code != null) {
+                String prefix = code.toLowerCase(Locale.ROOT).replace('-', '_');
+                if (voice.startsWith(prefix + "_")) return candidate;
+                if ("kokoro".equals(provider) && voice.matches("[a-z][fm]_.*")) {
+                    if (voice.startsWith(prefix)) return candidate;
+                    if (fallback == null && "en".equals(generic) && voice.matches("[ab][fm]_.*")) fallback = candidate;
+                }
+            }
+            int end = voice.indexOf('_');
+            if (fallback == null && end > 0 && generic != null && generic.equals(
+                    EngineCaps.normalizeLangCode(voice.substring(0, end)))) fallback = candidate;
         }
-        if (voice.startsWith(lang + "_") || voice.startsWith(lang + "-")) {
-            return true;
-        }
-        String two = lang.length() >= 2 ? lang.substring(0, 2) : lang;
-        return voice.startsWith(two + "_") || voice.startsWith(two + "-") || voice.contains(two + "_")
-                || ("zh".equals(two) && (voice.contains("cmn") || voice.contains("yue")))
-                || ("ja".equals(two) && voice.contains("jv"));
+        return fallback;
     }
 
-    private static List<String> listFromHealth(String baseUrl) {
+    private static List<String> listFromHealth(String baseUrl, String lang, String provider) {
         List<String> out = new ArrayList<>();
         if (baseUrl == null || baseUrl.isBlank()) {
             return out;
@@ -101,7 +94,13 @@ public final class ServiceVoices {
             JsonObject root = JsonParser.parseString(r.body()).getAsJsonObject();
             if (root.has("voices") && root.get("voices").isJsonObject()) {
                 for (String k : root.getAsJsonObject("voices").keySet()) {
-                    out.add(root.getAsJsonObject("voices").get(k).getAsString());
+                    JsonElement value = root.getAsJsonObject("voices").get(k);
+                    if (!value.isJsonPrimitive()) continue;
+                    String code = LanguageRegistry.forProvider(provider, lang);
+                    if (k.equalsIgnoreCase(code) || k.equalsIgnoreCase(EngineCaps.normalizeLangCode(lang))) {
+                        return List.of(value.getAsString());
+                    }
+                    out.add(value.getAsString());
                 }
             }
             if (root.has("models") && root.get("models").isJsonArray()) {

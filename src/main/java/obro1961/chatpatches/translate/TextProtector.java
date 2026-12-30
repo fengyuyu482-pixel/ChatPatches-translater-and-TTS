@@ -1,7 +1,5 @@
 package obro1961.chatpatches.translate;
 
-import static obro1961.chatpatches.ChatPatches.LOGGER;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -61,13 +59,15 @@ public final class TextProtector {
      * 长模式必须排在短模式前面，否则 {@code @Bob_123} 会被 {@code @Bob} 先吃掉一半，
      * {@code https://a.com`x`} 会被代码规则先切走。
      */
+    private static final Pattern NUMBER = Pattern.compile("\\b\\d+(?:[.,]\\d+)*\\b");
+    private static final Pattern MARKER = Pattern.compile(OPEN + "([0-9]+)" + CLOSE);
     private static final Pattern[] PATTERNS = {
             // ① 代码块（三反引号 + 单反引号）—— 最长，先来
             Pattern.compile("```[\\s\\S]*?```|`[^`\\n]+`"),
             // ② 链接
             Pattern.compile("https?://\\S+"),
-            // ③ 命令：/tp、/home set 这种（前面不能是字母，否则 "and/or" 会被误伤）
-            Pattern.compile("(?<![\\w/])/[a-zA-Z][\\w:.-]*(?:\\s+[\\w:.@-]+)*"),
+            // 命令名以外的普通词仍需翻译。坐标、提及和在线玩家分别由后续规则保护。
+            Pattern.compile("(?<![\\w/])/[a-zA-Z][\\w:.-]*"),
             // ④ @提到：MC 用户名 3-16 位，允许下划线
             Pattern.compile("@[A-Za-z0-9_]{2,16}"),
             // ⑤ 资源 ID：minecraft:diamond_sword / namespace:path
@@ -78,8 +78,9 @@ public final class TextProtector {
             Pattern.compile("[~-]?\\d{1,6}\\s+[~-]?\\d{1,3}\\s+[~-]?\\d{1,6}"),
             // ⑧ Unicode 表情 / 符号图标（避开 U+27E6/U+27E7 占位符双括号）
             Pattern.compile("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]+"),
+            MARKER,
             // ⑨ 数字（整数/小数/千分位）
-            Pattern.compile("\\b\\d+(?:[.,]\\d+)*\\b"),
+            NUMBER,
     };
 
     /** 当前服务器在线玩家名（按长度降序，避免短名抢匹配长名）。 */
@@ -109,49 +110,33 @@ public final class TextProtector {
         if (text == null || text.isBlank()) {
             return new Masked(text, List.of());
         }
-        List<String> tokens = new ArrayList<>();
-        String work = text;
-
-        for (Pattern p : PATTERNS) {
-            Matcher m = p.matcher(work);
-            StringBuilder sb = new StringBuilder();
-            int last = 0;
-            while (m.find()) {
-                String hit = m.group();
-                // 已经被前面的规则换成标记的片段不会再被匹配（标记里没有内容）
-                if (hit.isBlank()) {
-                    continue;
-                }
-                sb.append(work, last, m.start());
-                sb.append(OPEN).append(tokens.size()).append(CLOSE);
-                tokens.add(hit);
-                last = m.end();
+        // Match the original only. Numbers inside newly generated markers must never be masked again.
+        var ranges = new java.util.TreeMap<Integer, Integer>();
+        for (Pattern pattern : PATTERNS) collect(text, pattern, ranges);
+        for (String name : onlinePlayers) {
+            if (text.contains(name)) {
+                collect(text, Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(name) + "(?![A-Za-z0-9_])"), ranges);
             }
-            sb.append(work, last, work.length());
-            work = sb.toString();
         }
-
-        // 保护不带 @ 的裸在线玩家名
-        List<String> players = onlinePlayers;
-        for (String name : players) {
-            if (!work.contains(name)) {
-                continue;
-            }
-            Pattern p = Pattern.compile("(?<![A-Za-z0-9_])" + Pattern.quote(name) + "(?![A-Za-z0-9_])");
-            Matcher m = p.matcher(work);
-            StringBuilder sb = new StringBuilder();
-            int last = 0;
-            while (m.find()) {
-                sb.append(work, last, m.start());
-                sb.append(OPEN).append(tokens.size()).append(CLOSE);
-                tokens.add(m.group());
-                last = m.end();
-            }
-            sb.append(work, last, work.length());
-            work = sb.toString();
+        if (ranges.isEmpty()) return new Masked(text, List.of());
+        var tokens = new ArrayList<String>(ranges.size());
+        var result = new StringBuilder();
+        int last = 0;
+        for (var range : ranges.entrySet()) {
+            int from = range.getKey(), to = range.getValue();
+            result.append(text, last, from).append(OPEN).append(tokens.size()).append(CLOSE);
+            tokens.add(text.substring(from, to));
+            last = to;
         }
+        return new Masked(result.append(text, last, text.length()).toString(), List.copyOf(tokens));
+    }
 
-        return new Masked(work, tokens);
+    private static void collect(String text, Pattern rule, java.util.TreeMap<Integer, Integer> ranges) {
+        Matcher m = rule.matcher(text);
+        while (m.find()) {
+            var previous = ranges.lowerEntry(m.end());
+            if (previous == null || previous.getValue() <= m.start()) ranges.put(m.start(), m.end());
+        }
     }
 
     /**
@@ -164,26 +149,27 @@ public final class TextProtector {
         if (translated == null) {
             return null;
         }
-        if (tokens == null || tokens.isEmpty()) {
-            return translated;
-        }
-        String out = translated;
-        for (int i = 0; i < tokens.size(); i++) {
-            String marker = OPEN + i + CLOSE;
-            if (!out.contains(marker)) {
-                LOGGER.warn("[chatpatch] 译文里找不到标记 {}（模型可能吃掉了占位符），本条作废。原文片段=[{}]",
-                        marker, tokens.get(i));
+        if (tokens == null || tokens.isEmpty()) return hasLeftoverMarkers(translated) ? null : translated;
+        boolean[] used = new boolean[tokens.size()];
+        int last = 0, count = 0;
+        Matcher m = MARKER.matcher(translated);
+        var out = new StringBuilder();
+        while (m.find()) {
+            int index;
+            try {
+                index = Integer.parseInt(m.group(1));
+            } catch (NumberFormatException invalid) {
                 return null;
             }
-            // 用 replace 而不是 replaceAll —— 原始片段里可能有 $ 和 \
-            out = out.replace(marker, tokens.get(i));
+            if (index >= used.length || used[index] || !Integer.toString(index).equals(m.group(1))) return null;
+            if (hasLeftoverMarkers(translated.substring(last, m.start()))) return null;
+            used[index] = true;
+            count++;
+            out.append(translated, last, m.start()).append(tokens.get(index));
+            last = m.end();
         }
-        // 还剩标记 = 模型多造了几个，或编号对不上
-        if (out.contains(OPEN) || out.contains(CLOSE)) {
-            LOGGER.warn("[chatpatch] 译文里残留未知标记，本条作废：{}", out);
-            return null;
-        }
-        return out;
+        if (count != used.length || hasLeftoverMarkers(translated.substring(last))) return null;
+        return out.append(translated, last, translated.length()).toString();
     }
 
     /**
@@ -201,7 +187,7 @@ public final class TextProtector {
         if (text == null) {
             return 0;
         }
-        Matcher m = PATTERNS[7].matcher(text);
+        Matcher m = NUMBER.matcher(text);
         int n = 0;
         while (m.find()) {
             n++;

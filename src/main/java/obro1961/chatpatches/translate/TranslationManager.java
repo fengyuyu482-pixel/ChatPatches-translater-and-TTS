@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 public final class TranslationManager {
 
     /** 按配置列表顺序保存，顺序即优先级。 */
-    private static final Map<String, TranslateProvider> PROVIDERS = new LinkedHashMap<>();
+    private static volatile Map<String, TranslateProvider> PROVIDERS = Map.of();
 
     /** 最近一次自检结果，留给将来的文本框/悬浮面板复用。 */
     private static volatile Map<String, ProbeResult> lastCheck = new LinkedHashMap<>();
@@ -186,7 +186,7 @@ public final class TranslationManager {
 
     /** 按配置重建 provider 实例。改完配置执行 /chatstudy reload 生效，无需重启游戏。 */
     public static synchronized void rebuild() {
-        PROVIDERS.clear();
+        Map<String, TranslateProvider> providers = new LinkedHashMap<>();
         TranslateConfig cfg = ConfigStore.translate();
         if (cfg.providers != null) {
             for (ApiProvider pc : cfg.providers) {
@@ -218,15 +218,16 @@ public final class TranslationManager {
                 // ★ 槽位号当 key（身份 ✓）；provider 的 id 传【显示名】✓ —— 日志里还是"在线/本地"这种人话 ✓
                 String key = String.valueOf(pc.slot);
                 String display = displayName(pc);
-                boolean isEdge = "edge".equalsIgnoreCase(pc.type)
-                        || (pc.baseUrl != null && pc.baseUrl.contains("edge.cognitive.microsofttranslator"));
-                PROVIDERS.put(key, isEdge
+                boolean isEdge = LanguageSupport.isEdge(pc);
+                providers.put(key, isEdge
                         ? new EdgeTranslateProvider(display, pc)
                         : (pc.isGetType()
                                 ? new SimpleGetProvider(display, pc)
                                 : new OpenAiCompatibleProvider(display, pc)));
             }
         }
+        PROVIDERS = java.util.Collections.unmodifiableMap(providers);
+        L1_CACHE.clear();
         active = cfg.activeProvider == null ? "" : cfg.activeProvider;
         lastCheck = new LinkedHashMap<>();
     }
@@ -354,7 +355,7 @@ public final class TranslationManager {
         //   有的话整句零成本返回 —— 这才是"越南语对照表"该走的路。
         String langHit = Glossary.wholeLineFor(text, cfg.targetLanguage);
         if (langHit != null) {
-            LOGGER.info("[chatpatch] {} 对照表整句命中，跳过 API: {} → {}", cfg.targetLanguage, text, langHit);
+            LOGGER.debug("[chatpatch] {} 对照表整句命中", cfg.targetLanguage);
             return langHit;
         }
 
@@ -375,13 +376,12 @@ public final class TranslationManager {
             //   现在：不是中文目标就<b>忽略整句命中，走 API</b> ——
             //   提示仍然带上（模型知道 wb 是什么意思），只是花一次调用换正确的语言。
             if (canUseGlossaryHit(gm.full(), cfg.targetLanguage)) {
-                LOGGER.info("[chatpatch] 术语表整句命中，跳过 API: {}", text);
+                LOGGER.debug("[chatpatch] 术语表整句命中");
                 return gm.full();
             }
             LOGGER.info("[chatpatch] 术语表整句命中，但目标是「{}」不是中文 → 改走 API: {}",
                     cfg.targetLanguage, text);
         }
-        final long base = Math.max(1000, cfg.timeoutMs);
         // ★ R1 ①：入站的 sourceLanguage:"auto" 已废弃（10-19 决定）——
         //   入站不做语言识别，只看"是不是已经是目标语言"（汉字/西里尔那套 100% 判据）。
         //   老配置里还写着 auto 的，提示一次，行为按"未配置"处理（不报错、不阻塞翻译）。
@@ -397,7 +397,7 @@ public final class TranslationManager {
         String cached = l1Get(cacheKey);
         if (cached != null) {
             String restored = TextProtector.restore(cached, masked.tokens());
-            if (restored != null) {
+            if (restored != null && TranslationVerifier.check(text, restored, cfg.targetLanguage) == TranslationVerifier.Reject.OK) {
                 return restored;
             }
         }
@@ -405,8 +405,9 @@ public final class TranslationManager {
         // ★★ 错峰对冲：串行启动、并行等待、先到先得。
         //   正常情况（bili ~1.3s）只发一个请求；3s 没回才让下一个起跑，
         //   启动下一个时【不取消】上一个；谁先返回合格译文谁赢，赢后才取消其余。
-        final String value = hedgedTranslate(order(), (id, budget) -> {
+        final String winningRaw = hedgedTranslate(order(), (id, budget) -> {
             TranslateProvider p = PROVIDERS.get(id);
+            if (p == null) return null;
             String raw = p.translate(sendText, promptSourceLanguage(cfg.sourceLanguage),
                     cfg.targetLanguage, context, gm.hints(), null, budget);
             if (raw == null || raw.isBlank()) {
@@ -421,12 +422,12 @@ public final class TranslationManager {
             String verified = TranslationVerifier.checkAndLog(originalText, out, cfg.targetLanguage, id);
             if (verified == null) {
                 LOGGER.warn("[chatpatch] {} 译文未通过校验，换下一个源", id);
-            } else {
-                l1Put(cacheKey, raw);
             }
-            return verified;
+            return verified == null ? null : raw;
         }, promptSourceLanguage(cfg.sourceLanguage), cfg.targetLanguage, "入站");
-        return value;
+        // Only the winner may publish its result, including when a cancelled service responds late.
+        l1Put(cacheKey, winningRaw);
+        return TextProtector.restore(winningRaw, masked.tokens());
     }
 
     /**
@@ -638,6 +639,7 @@ public final class TranslationManager {
         // ★★ 出站同样错峰对冲：串行启动、3s 阶梯、12s 硬上限、先到先得。
         return hedgedTranslate(outgoingOrder(), (id, budget) -> {
             TranslateProvider p = PROVIDERS.get(id);
+            if (p == null) return null;
             String raw = p.translate(sendText, outgoingSource(), targetLanguage, List.of(), hints,
                     outgoingStyle(), budget);
             if (raw == null || raw.isBlank()) {
@@ -773,14 +775,20 @@ public final class TranslationManager {
                     LOGGER.info("[chatpatch] {} 跳过 {}：{}", tag, id, skip);
                     continue;
                 }
-                final long budget = Math.max(1000L, hardDeadline - now);
+                final long budget = Math.min(Math.max(1000L, cfg.timeoutMs), hardDeadline - now);
                 futures.add(cs.submit(() -> {
                     long t0 = System.currentTimeMillis();
                     try {
                         String v = call.call(id, budget);
                         return new Attempt(id, v, System.currentTimeMillis() - t0,
                                 v == null ? "空/校验不过" : null);
+                    } catch (InterruptedException cancelled) {
+                        Thread.currentThread().interrupt();
+                        return new Attempt(id, null, System.currentTimeMillis() - t0, "cancelled");
                     } catch (Exception ex) {
+                        if (Thread.currentThread().isInterrupted() || ex instanceof java.util.concurrent.CancellationException) {
+                            return new Attempt(id, null, System.currentTimeMillis() - t0, "cancelled");
+                        }
                         if (isRateLimited(ex)) {
                             markRateLimited(id, ConfigStore.translate());
                         } else {
@@ -799,7 +807,8 @@ public final class TranslationManager {
                 }
                 continue;
             }
-            long wait = Math.min(hardDeadline - now, lastLaunch + staggerMs - now);
+            long wait = hardDeadline - now;
+            if (next < ids.size() && inFlight < maxInflight) wait = Math.min(wait, lastLaunch + staggerMs - now);
             if (wait <= 0) {
                 wait = 1;
             }
@@ -858,7 +867,7 @@ public final class TranslationManager {
         if (!LanguageSupport.supports(ap, sourceLanguage, targetLanguage)) {
             return LanguageSupport.skipReason(ap, sourceLanguage, targetLanguage);
         }
-        if (ServiceWatchdog.isKnownDown(ap)) {
+        if (ServiceWatchdog.isKnownDown(ap, false)) {
             return "已知连不上";
         }
         if (!p.ready()) {

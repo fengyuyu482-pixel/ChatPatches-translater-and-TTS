@@ -87,23 +87,23 @@ public class PiperTtsProvider implements TtsProvider {
             }
         });
 
-        try (OutputStream stdin = proc.getOutputStream()) {
-            stdin.write(text.getBytes(StandardCharsets.UTF_8));
-            stdin.flush();
-        }
-
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (var in = proc.getInputStream()) {
-            in.transferTo(out);
-        }
-
-        if (!proc.waitFor(30, TimeUnit.SECONDS)) {
-            proc.destroyForcibly();
+        byte[] wav;
+        try {
+            var audio = new java.util.concurrent.FutureTask<byte[]>(() -> {
+                try (var in = proc.getInputStream()) { return in.readAllBytes(); }
+            });
+            Thread.startVirtualThread(audio);
+            try (OutputStream stdin = proc.getOutputStream()) {
+                stdin.write(text.getBytes(StandardCharsets.UTF_8));
+            }
+            if (!proc.waitFor(ReadAloudConfig.synthesisTimeoutMs(), TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("Piper 超时");
+            }
+            wav = audio.get(1, TimeUnit.SECONDS);
             errReader.join(500);
-            throw new IllegalStateException("Piper 超时（30s）");
+        } finally {
+            if (proc.isAlive()) proc.destroyForcibly();
         }
-        errReader.join(500);
-        byte[] wav = out.toByteArray();
         if (wav.length < 44) {
             String err = errBuf.toString(StandardCharsets.UTF_8);
             throw new IllegalStateException("Piper 无输出: " + (err.length() > 200 ? err.substring(0, 200) : err));

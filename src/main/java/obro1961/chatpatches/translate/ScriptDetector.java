@@ -267,18 +267,7 @@ public final class ScriptDetector {
      * <p>未知语言原样传下去 —— 总比丢掉强（用户可能填 "Tiếng Việt" 之类）。
      */
     public static String promptLanguageName(String target) {
-        // ★ 注册表是唯一来源：{@code fr_fr → French}、{@code 简体中文 → Mandarin Chinese}
-        LanguageRegistry.Lang lang = Language.find(target);
-        if (lang != null && lang.promptName != null && !lang.promptName.isBlank()) {
-            return lang.promptName;
-        }
-        // 注册表认不出 → 原样传（用户可能填了 "Tiếng Việt" 这种自定义写法）
-        // 注意：这里不再走"中文原样返回"的老特例 —— 注册表已经给了 Mandarin Chinese，
-        //      而写 "Translate into Chinese" 和 "Mandarin Chinese" 模型都懂，但后者更准。
-        if (target == null || target.isBlank()) {
-            return "English";
-        }
-        return target;
+        return Language.promptName(target);
     }
 
     /**

@@ -122,11 +122,11 @@ public final class OutgoingPreview {
 
     /** 兼容旧调用点。 */
     public static void renderBar(GuiGraphics graphics, Font font, int screenWidth, int screenHeight) {
-        renderBar(graphics, font, screenWidth, screenHeight, false);
+        renderBar(graphics, font, screenWidth, screenHeight, false, screenHeight);
     }
 
     /** 按原版半透明黑底白字条样式渲染在聊天输入框上方（长译文自动多行，搜索栏打开时自动上移避让）。 */
-    public static void renderBar(GuiGraphics graphics, Font font, int screenWidth, int screenHeight, boolean searchOpen) {
+    public static void renderBar(GuiGraphics graphics, Font font, int screenWidth, int screenHeight, boolean searchOpen, int gearY) {
         if (!loading && previewText == null) {
             return;
         }
@@ -150,6 +150,9 @@ public final class OutgoingPreview {
         int x = 4;
         int bottomOffset = searchOpen ? 44 : 18;
         int y = Math.max(4, screenHeight - bottomOffset - boxH);
+        if (y < gearY + obro1961.chatpatches.gui.GearLayout.SIZE && y + boxH > gearY) {
+            y = gearY >= boxH + 6 ? gearY - boxH - 2 : gearY + obro1961.chatpatches.gui.GearLayout.SIZE + 2;
+        }
 
         // 原版黑底 + 1px 柔和描边
         graphics.fill(x, y, x + boxW, y + boxH, 0xDC0E0E12);

@@ -1,0 +1,218 @@
+package obro1961.chatpatches.translate;
+
+import java.lang.reflect.Proxy;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import obro1961.chatpatches.gui.GearLayout;
+import obro1961.chatpatches.tts.*;
+import obro1961.chatpatches.chatstudy.LocalTts;
+import obro1961.chatpatches.pipeline.ChatStudyPipeline;
+import obro1961.chatpatches.chatlog.LogEntry;
+
+/** Runs against the packaged classes without real services, user data or sound output. */
+public final class Regression {
+    private static void check(boolean ok, String name) {
+        if (!ok) throw new AssertionError(name);
+    }
+
+    public static void main(String[] args) throws Exception {
+        check(LanguageRegistry.load() > 0, "registry");
+        checkRegistry();
+        checkLayout();
+        checkTokens();
+        checkTranslation();
+        checkSpeech();
+        System.out.println("PASS all offline checks");
+    }
+
+    static void checkRegistry() throws Exception {
+        var ids=new HashSet<String>();
+        for(var l:LanguageRegistry.all()) {
+            check(ids.add(l.id) && Language.find(l.id)==l && Language.find(l.mcPrimaryLocale)==l,"language "+l.id);
+            check(Language.find(DialogLanguages.codeOf(l.id))==l,"speech code "+l.id);
+            check(Objects.equals(l.mymemoryCode(),LanguageRegistry.forProvider("mymemory",l.id)),"MyMemory "+l.id);
+        }
+        try(var stream=LanguageRegistry.class.getResourceAsStream(LanguageRegistry.RESOURCE)) {
+            var json=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            var locales=json.getAsJsonObject("localeToId"); var excluded=json.getAsJsonArray("unsupportedLocales");
+            check(ids.size()==85 && locales.size()==124 && excluded.size()==19,"registry sizes");
+            locales.entrySet().forEach(e->check(Language.find(e.getKey())==LanguageRegistry.byId(e.getValue().getAsString()),e.getKey()));
+            excluded.forEach(e->check(LanguageRegistry.isUnsupportedLocale(e.getAsString()) && Language.find(e.getAsString())==null,e.getAsString()));
+        }
+        for(String input : List.of("zh-CN","zh_Hans","cmn","中文","简体中文","Mandarin Chinese")) {
+            check("zh-CN".equals(LanguageRegistry.forProvider("google",input)),input);
+            check("zh-Hans".equals(EdgeTranslateProvider.edgeLangCode(input)),input);
+            check("zh".equals(LanguageRegistry.forProvider("sovits",input)),input);
+            check("zh_CN".equals(LanguageRegistry.forProvider("piper",input)),input);
+            check("zh-CN".equals(LanguageRegistry.forProvider("system",input)),input);
+            check("z".equals(LanguageRegistry.forProvider("kokoro",input)),input);
+        }
+        Language.setCustom(List.of("台灣話別名=zh_tw"));
+        for(String key:List.of("zh-Hant","zh_tw","繁體中文","Traditional Chinese","台灣話別名")) {
+            check("zh-TW".equals(LanguageRegistry.forProvider("google",key)),key);
+            check("zh-Hant".equals(EdgeTranslateProvider.edgeLangCode(key)),key);
+            check(OpenAiCompatibleProvider.systemPrompt("英语",key,List.of(),null).contains("into Traditional Chinese"),key);
+        }
+        Language.setCustom(List.of());
+        check(Language.find("台灣話別名")==null,"clear aliases");
+        String google="https://translate.googleapis.com/?sl={source}&tl={target}";
+        check(SimpleGetProvider.buildUrlStatic(google,"hello","英语","简体中文").endsWith("sl=en&tl=zh-CN"),"Google");
+        check(SimpleGetProvider.buildUrlStatic(google,"hello","auto","en_us").endsWith("sl=auto&tl=en"),"Google auto");
+        check("en-GB%7Czh-CN".equals(SimpleGetProvider.buildUrlStatic("{langpair}","hello","英语","简体中文")),"MyMemory");
+        check(!Language.find("日语").supports("hunyuan") && LanguageRegistry.forProvider("sovits","de")==null,"limited providers");
+        String models="zh_CN-huayan-medium,en_US-lessac-medium,en_GB-alba-medium";
+        check(ServiceVoices.pick("",models,"en-US","piper").contains("lessac"),"Piper region");
+        check(ServiceVoices.pick("",models,"英语","piper").contains("alba"),"Piper primary");
+        check(ServiceVoices.pick("",models,"en-AU","piper").contains("lessac"),"Piper fallback");
+        String voices="af_heart,bf_emma,zf_xiaobei,jf_alpha";
+        check("bf_emma".equals(ServiceVoices.pick("",voices,"en-GB","kokoro")),"Kokoro GB");
+        check("zf_xiaobei".equals(ServiceVoices.pick("",voices,"简体中文","kokoro")),"Kokoro Chinese");
+        check("british".equals(ServiceVoices.pick("","英语=general;en_gb=british;default=other","en-GB","openai_tts")),"mapping");
+        check("other".equals(VoiceSpec.pick("zh=one;default=other","ja")),"fallback");
+        check("fixed".equals(ServiceVoices.pick("","fixed","ja","openai_tts")),"explicit voice");
+        System.out.println("PASS 85 languages, 124 locales, 19 exclusions, aliases, translation and TTS formats");
+    }
+
+    static void checkLayout() {
+        int count = 0;
+        for (int width : new int[]{320, 342, 427, 512, 640, 854, 960, 1024, 1280, 1920, 2560, 3840})
+        for (int height : new int[]{240, 270, 360, 480, 540, 720, 1080, 1440, 2160})
+        for (int chat : new int[]{10, 40, 80, 160, 320, 960})
+        for (int offset : new int[]{Integer.MIN_VALUE, -240, -1, 0, 1, 240, Integer.MAX_VALUE})
+        for (int state=0; state<4; state++) {
+            int x = GearLayout.x(width,chat,offset,state>0,state>1,state>2);
+            int y = GearLayout.y(height,offset);
+            check(x>=2 && x+20<=width-2 && y>=2 && y+20<=height-16,"screen bounds");
+            if (state>0) check(x>=20,"search button");
+            if (state>1) check(x>=24+width/4 && x>=(int)(width*.31)+2,"search field");
+            if (state>2) check(x>=150,"settings menu");
+            count++;
+        }
+        check(GearLayout.x(640,320,0,true,true,false)==324,"chat anchor");
+        System.out.println("PASS gear layout: "+count);
+    }
+
+    static void checkTokens() {
+        TextProtector.setOnlinePlayers(List.of("Steve", "Steve123"));
+        for (String s : List.of("hi @Alex", "come to 100 64 -200", "see https://example.org", "nice 🙂",
+                "try /spawn then wait here", "minecraft:iron_ingot", "Steve123: @Alex 3.14 :wave:",
+                "Steve and Steve123", "0 1 2 3 4 5 6 7 8 9 10 11", "64", "no change", "⟦2⟧")) {
+            var m=TextProtector.mask(s);
+            check(!m.masked().contains("⟦⟦") && s.equals(TextProtector.restore(m.masked(),m.tokens())),s);
+        }
+        check(TextProtector.mask("try /spawn then wait here").masked().equals("try ⟦0⟧ then wait here"),"command tail");
+        var names = List.of("@Alex", "Steve");
+        check("Steve @Alex".equals(TextProtector.restore("⟦1⟧ ⟦0⟧",names)),"reorder");
+        for(String bad : List.of("⟦0⟧", "⟦0⟧ ⟦1⟧ ⟦1⟧", "⟦1⟧ ⟦2⟧", "⟦⟦0⟧⟧ ⟦1⟧", "⟦99999999999999⟧"))
+            check(TextProtector.restore(bad,names)==null,"invalid token");
+        check(TextProtector.countNumbers("10 and 3.14 🙂")==2,"number rule");
+        TextProtector.setOnlinePlayers(List.of());
+        System.out.println("PASS placeholder round trips, missing, duplicate and malformed tokens");
+    }
+
+    @SuppressWarnings("unchecked")
+    static void checkTranslation() throws Exception {
+        TranslateConfig c = new TranslateConfig();
+        c.hedgeStaggerMs=200; c.hedgeHardMs=2000; c.timeoutMs=1250; c.connectCheckEnabled=false;
+        c.sourceLanguage="英语"; c.targetLanguage="简体中文";
+        ConfigStore.setTranslateForTest(c);
+        var field=TranslationManager.class.getDeclaredField("PROVIDERS"); field.setAccessible(true);
+        var services=new LinkedHashMap<String,TranslateProvider>();
+        AtomicInteger slowCount=new AtomicInteger();
+        CountDownLatch interrupted=new CountDownLatch(5);
+        for (String id : List.of("1","2")) {
+            ApiProvider ap=new ApiProvider(); ap.slot=Integer.parseInt(id); ap.name=id.equals("1")?"bili":"google";
+            c.providers.add(ap);
+            services.put(id,(TranslateProvider)Proxy.newProxyInstance(Regression.class.getClassLoader(),new Class[]{TranslateProvider.class},(p,method,args)->{
+                if (method.getName().equals("ready")) return true;
+                if (!method.getName().equals("translate")) return id;
+                check((long)args[6] <= 1250,"attempt timeout");
+                String message=(String)args[0];
+                if (id.equals("1")) {
+                    slowCount.incrementAndGet();
+                    if(message.startsWith("fault")) throw new java.io.IOException("test failure");
+                    if(message.startsWith("limit")) throw new IllegalStateException("HTTP 429");
+                    try { Thread.sleep(1500); } catch(InterruptedException e){interrupted.countDown();throw e;}
+                }
+                return "译文"+message;
+            }));
+        }
+        field.set(null,services);
+        for (String msg : List.of("first @Alex","second","third","fourth","fifth"))
+            check(("译文"+msg).equals(TranslationManager.translate(msg,List.of())),"race winner "+msg);
+        check(interrupted.await(2,TimeUnit.SECONDS) && !TranslationManager.isCircuitOpen("1"),"cancelled loser");
+        check("译文first @Bob".equals(TranslationManager.translate("first @Bob",List.of())) && slowCount.get()==5,"safe cache reuse");
+        for(String msg:List.of("fault-one","fault-two","fault-three")) TranslationManager.translate(msg,List.of());
+        check(TranslationManager.isCircuitOpen("1"),"real circuit breaker");
+        TranslationManager.resetCooldown();
+        TranslationManager.translate("limit",List.of());
+        check(TranslationManager.isCoolingDown("1") && !TranslationManager.isCircuitOpen("1"),"429");
+        System.out.println("PASS concurrent success, cancellation, cached substitution, faults and 429");
+    }
+
+    static void checkSpeech() throws Exception {
+        var cfg = new ReadAloudConfig(); cfg.enabled=true; cfg.timeoutMs=17000;
+        ConfigStore.setReadAloudForTest(cfg);
+        check(ReadAloudConfig.synthesisTimeoutMs()==17000,"independent timeouts");
+        AudioPlayer player = new AudioPlayer("offline-check");
+        try {
+            var old=player.ticket(false,8); var manual=player.ticket(true,8);
+            check(manual.deadline()==0 && player.ticket(false,0).deadline()==0,"manual and unlimited");
+            check(!player.accepts(new AudioPlayer.Ticket(old.generation(),System.nanoTime()-1,false)),"expired");
+            player.stopAll();
+            check(!player.accepts(old) && !player.accepts(manual) && player.accepts(player.ticket(false,8)),"stop invalidates all old jobs");
+            var pending = new ArrayDeque<Runnable>();
+            var spoken = new ArrayList<String>();
+            var shown = new ArrayList<String>();
+            var pipe = new ChatStudyPipeline<String>(new ChatStudyPipeline.Sink<String>() {
+                public int persist(LogEntry e){return 1;}
+                public void attachTranslation(String handle,String tr,int seq){shown.add(tr);}
+                public AudioPlayer.Ticket speechTicket(){return player.ticket(false,8);}
+                public void speak(String who,String text,String lang,AudioPlayer.Ticket ticket){if(player.accepts(ticket))spoken.add(text);}
+                public boolean isSelf(String s){return "Me".equals(s);}
+                public void notice(String s){throw new AssertionError(s);}
+            },new ChatStudyPipeline.Translator(){
+                public String inbound(String s){return "测试译文";}
+                public String outbound(String s,String target){return s;}
+            },pending::add);
+            var c=ConfigStore.translate(); cfg.readTranslation=true; cfg.speakOwnMessages=false;
+            pipe.setConfig(c,cfg);
+            check(pipe.planSpeech("system",null,"Server notice")==null,"system disabled");
+            cfg.speakSystemMessages=true;
+            check(pipe.planSpeech("system",null,"Server notice")!=null,"system enabled");
+            check(pipe.planSpeech("chat","Me","Me: hello")==null,"self disabled");
+            pipe.onIncoming("message","chat","12:00","Alex","Alex: hello world");
+            check(spoken.size()==1 && pending.size()==1,"incoming");
+            player.stopAll(); pipe.resetSpeech(); pending.remove().run();
+            check(shown.size()==1 && spoken.size()==1,"late translation shown but not read");
+        } finally { player.shutdown(); }
+        ApiProvider p=new ApiProvider(); p.type="local";
+        var cache=new SpeechCache(); var first=cache.key(p,"hello","en");
+        byte[] pcm={1,2}; cache.put(first,pcm,1);
+        check(cache.get(first,1)==pcm && cache.get(first,0)==null,"cache toggle");
+        p.voice="other";var second=cache.key(p,"hello","en");
+        check(cache.get(second,1)==null,"voice separation");cache.put(second,pcm,1);
+        check(cache.get(first,1)==null,"LRU"); cache.clear();cache.put(first,pcm,1);
+        check(cache.get(first,1)==null,"stale cache write");
+        if(System.getProperty("os.name").startsWith("Windows")) {
+            byte[] wav=LocalTts.synthesize("hello", "", "英语");
+            if(LocalTts.listVoices().contains("en-US") && LocalTts.listVoices().contains("zh-CN")) {
+                check(!LocalTts.resolveVoice("","test","英语").equals(LocalTts.resolveVoice("","test","简体中文")),"system voices");
+                check(AudioUtil.toPcm24k(LocalTts.synthesize("你好", "", "简体中文")).length>0,"Chinese Windows TTS");
+            }
+            var raw=SpeechPipeline.speak("hello 你好", EngineCaps.of(p),(s,lang)->new byte[]{1,2},"en",true);
+            check(raw.pcm().length==4+AudioUtil.silence(60).length,"raw PCM segments");
+            check(AudioUtil.toPcm24k(wav).length>0,"Windows TTS");
+            var caps = EngineCaps.of(p);
+            var mixed=SpeechPipeline.speak("hello 你好",caps,(s,lang)->wav);
+            check(DialogLanguages.current().equals(Set.of("zh","en")),"voice language codes");
+            check("ja".equals(DialogLanguages.codeOf("ja_jp")) && "en".equals(DialogLanguages.codeOf("en"))
+                    && "vec".equals(DialogLanguages.codeOf("vec_it")) && DialogLanguages.codeOf("auto")==null,"locale fallback");
+            check(mixed.pcm().length==2*AudioUtil.toPcm24k(wav).length+AudioUtil.silence(60).length,"mixed audio");
+            var partial=SpeechPipeline.speak("hello 你好",caps,(s,lang)->s.trim().equals("hello")?wav:null);
+            check(partial.pcm()==null,"no partial audio");
+        }
+        System.out.println("PASS speech settings, expiry, delayed callback, cache, synthesis and segment fallback");
+    }
+}

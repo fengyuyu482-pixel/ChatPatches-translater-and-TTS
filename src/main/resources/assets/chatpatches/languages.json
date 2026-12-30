@@ -22,23 +22,147 @@
     "deepseek": {
       "type": "openai",
       "langField": "promptName",
-      "note": "用英文语言名，实测中文名会被当\"翻成中文\""
-    },
-    "hunyuan_local": {
-      "type": "openai",
-      "langField": "promptName",
-      "note": "同上；本地模型对英文名同样更稳"
+      "note": "用英文语言名，实测中文名会被当\"翻成中文\"",
+      "overrides": {
+        "zh_tw": "Traditional Chinese",
+        "zh_hk": "Traditional Chinese (Hong Kong)"
+      }
     },
     "bilibili": {
       "type": "openai",
       "langField": "promptName",
-      "note": "Index-Translate，OpenAI 兼容"
+      "note": "Index-Translate，OpenAI 兼容",
+      "overrides": {
+        "zh_tw": "Traditional Chinese",
+        "zh_hk": "Traditional Chinese (Hong Kong)"
+      }
     },
     "mymemory": {
       "type": "get",
       "langField": "providers.mymemory",
-      "note": "langpair=源|目标，需 ISO 639-1 带地区"
+      "note": "langpair=源|目标，需 ISO 639-1 带地区",
+      "overrides": {
+        "zh_tw": "zh-TW",
+        "zh_hk": "zh-TW",
+        "en_us": "en-US",
+        "pt_pt": "pt-PT",
+        "fr_ca": "fr-CA",
+        "sr_cs": "sr-Latn"
+      }
+    },
+    "hunyuan": {
+      "type": "openai",
+      "langField": "promptName",
+      "note": "同上；本地模型对英文名同样更稳",
+      "overrides": {
+        "zh_tw": "Traditional Chinese",
+        "zh_hk": "Traditional Chinese (Hong Kong)"
+      }
+    },
+    "local": {
+      "type": "openai",
+      "langField": "promptName",
+      "overrides": {
+        "zh_tw": "Traditional Chinese",
+        "zh_hk": "Traditional Chinese (Hong Kong)"
+      }
+    },
+    "openai": {
+      "type": "openai",
+      "langField": "promptName",
+      "overrides": {
+        "zh_tw": "Traditional Chinese",
+        "zh_hk": "Traditional Chinese (Hong Kong)"
+      }
+    },
+    "google": {
+      "type": "get",
+      "langField": "iso",
+      "overrides": {
+        "cmn": "zh-CN",
+        "zh_tw": "zh-TW",
+        "zh_hk": "zh-TW",
+        "nob": "no"
+      }
+    },
+    "edge": {
+      "type": "edge",
+      "langField": "iso",
+      "overrides": {
+        "cmn": "zh-Hans",
+        "zh_tw": "zh-Hant",
+        "zh_hk": "zh-Hant",
+        "nob": "nb",
+        "tgl": "fil",
+        "srp": "sr-Cyrl",
+        "sr_cs": "sr-Latn"
+      }
+    },
+    "system": {
+      "type": "tts",
+      "langField": "locale",
+      "overrides": {
+        "nob": "nb-NO",
+        "srp": "sr-Cyrl-RS",
+        "sr_cs": "sr-Latn-RS"
+      }
+    },
+    "piper": {
+      "type": "tts",
+      "langField": "mcLocale",
+      "overrides": {
+        "nob": "no_NO",
+        "srp": "sr_RS"
+      }
+    },
+    "openai_tts": {
+      "type": "tts",
+      "langField": "code"
+    },
+    "kokoro": {
+      "type": "tts",
+      "langField": "code",
+      "overrides": {
+        "eng": "a",
+        "en_gb": "b",
+        "cmn": "z",
+        "jpn": "j",
+        "spa": "e",
+        "fra": "f",
+        "hin": "h",
+        "ita": "i",
+        "por": "p"
+      }
+    },
+    "sovits": {
+      "type": "tts",
+      "langField": "explicit",
+      "overrides": {
+        "cmn": "zh",
+        "eng": "en",
+        "jpn": "ja",
+        "kor": "ko",
+        "yue": "yue"
+      }
     }
+  },
+  "languageAliases": {
+    "chinese": "zh_cn",
+    "simplified chinese": "zh_cn",
+    "traditional chinese": "zh_tw",
+    "traditional chinese (hong kong)": "zh_hk",
+    "zh_hans": "zh_cn",
+    "zh_hant": "zh_tw",
+    "zh_hans_cn": "zh_cn",
+    "zh_hant_tw": "zh_tw",
+    "zh_hant_hk": "zh_hk",
+    "繁体中文": "zh_tw",
+    "繁體中文": "zh_tw",
+    "簡體中文": "zh_cn",
+    "no": "no_no",
+    "nb": "no_no",
+    "nb_no": "no_no",
+    "fil": "tl_ph"
   },
   "languages": [
     {
@@ -1221,6 +1345,7 @@
     },
     {
       "id": "nob",
+      "iso639_1": "nb",
       "nameZh": "挪威语",
       "script": "Latin",
       "populationM": 5,
@@ -2223,6 +2348,8 @@
     "zlm_arab": "zlm"
   },
   "notes": {
+    "providers": "按输入地区、语言 id、默认字段的顺序选用接口记号。编码与接口支持范围分开管理。",
+    "iso639_1": "缺省时采用主 MC locale 的两字母前缀。没有两字母代码时保留三字母 id 给语音分段。",
     "display": "显示名取自 MC 原生 language.name（assets 里的真实数据）",
     "promptName": "OpenAI 兼容源的语言名，用英文（MC 的原生名是该语言自己的写法，不能发给模型）",
     "hunyuan": "本地模型，实测仅支持中文/英文；false = 该语言走云端",

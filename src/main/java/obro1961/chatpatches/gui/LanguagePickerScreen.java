@@ -125,6 +125,8 @@ public class LanguagePickerScreen extends Screen {
         if (raw == null || raw.isBlank()) {
             return false;
         }
+        String locale = obro1961.chatpatches.translate.LanguageRegistry.preferredLocale(raw);
+        if (locale != null) return locale.equalsIgnoreCase(entry.code());
         return raw.equalsIgnoreCase(entry.code())
                 || raw.equals(entry.label())
                 || raw.equalsIgnoreCase(entry.nativeName());

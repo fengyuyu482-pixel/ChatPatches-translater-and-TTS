@@ -99,17 +99,12 @@ public class SimpleGetProvider implements TranslateProvider {
      *         不能拿 {@code null} 拼进 URL（会请求到 {@code langpair=null|null} 然后被当成译文）
      */
     public static String buildUrlStatic(String endpoint, String text, String sourceLanguage, String targetLanguage) {
-        String src = langCode(sourceLanguage);
-        // ★ GET 式接口不接受 "auto"。
-        //
-        // mymemory 收到 langpair=auto|en 会回一句
-        //   "'AUTO' IS AN INVALID SOURCE LANGUAGE . EXAMPLE: LANGPAIR=EN|IT ..."
-        // 而且 HTTP 状态码还是 200 —— 于是这串报错会被当成译文，替换掉你要发的话发出去。
-        // 正文就在手上，直接按字面判断源语言，别指望接口自己猜。
-        if (src == null || "auto".equals(src)) {
-            src = detectLangCode(text);
-        }
-        String dst = langCode(targetLanguage);
+        String key = LanguageSupport.getKey(endpoint);
+        boolean auto = sourceLanguage == null || sourceLanguage.isBlank() || "auto".equalsIgnoreCase(sourceLanguage)
+                || "自动检测".equals(sourceLanguage);
+        String src = auto && key.equals("google") ? "auto" :
+                LanguageRegistry.forProvider(key, auto ? detectLangCode(text) : sourceLanguage);
+        String dst = LanguageRegistry.forProvider(key, targetLanguage);
         if (src == null || dst == null) {
             // ★ 注册表说这门语言 GET 接口翻不了（没有 langpair 代码）→ 不拼 URL
             return null;
@@ -172,7 +167,7 @@ public class SimpleGetProvider implements TranslateProvider {
         if ("auto".equalsIgnoreCase(lang)) {
             return "auto";
         }
-        String code = Language.mymemoryCode(lang);
+        String code = LanguageRegistry.forProvider("mymemory", lang);
         if (code == null || code.isBlank()) {
             LOGGER.debug("[chatpatch] GET 接口不支持语言「{}」（注册表里没有它的 langpair 代码）", lang);
             return null;

@@ -49,7 +49,8 @@ public final class LocalTts {
      * 分发之后"他那边朗读是怪声 / 念错语言"这类反馈，全靠这一行定位。
      */
     public static String resolveVoice(String voice, String text, String langHint) {
-        if (voice == null || voice.isBlank()) {
+        voice = obro1961.chatpatches.tts.VoiceSpec.pick(voice, langHint == null ? voiceLanguageFor(text) : langHint);
+        if (voice == null || voice.isBlank() || voice.equalsIgnoreCase("auto")) {
             voice = pickVoiceFor(text, langHint);
         }
         return bareVoiceName(voice);
@@ -93,24 +94,27 @@ public final class LocalTts {
             ProcessBuilder pb = new ProcessBuilder(
                     "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script);
             pb.redirectErrorStream(true);
+            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             Process proc = pb.start();
-            // 把输出读掉，否则管道满了会卡住
-            try (var in = proc.getInputStream()) {
-                in.readAllBytes();
-            }
-            if (!proc.waitFor(15, TimeUnit.SECONDS)) {
-                proc.destroyForcibly();
-                ChatPatches.LOGGER.warn("[chatpatch] 系统语音合成超时");
-                return null;
-            }
-            if (proc.exitValue() != 0) {
-                ChatPatches.LOGGER.warn("[chatpatch] 系统语音合成失败，退出码 {}", proc.exitValue());
-                return null;
+            try {
+                if (!proc.waitFor(obro1961.chatpatches.tts.ReadAloudConfig.synthesisTimeoutMs(), TimeUnit.MILLISECONDS)) {
+                    ChatPatches.LOGGER.warn("[chatpatch] 系统语音合成超时");
+                    return null;
+                }
+                if (proc.exitValue() != 0) {
+                    ChatPatches.LOGGER.warn("[chatpatch] 系统语音合成失败，退出码 {}", proc.exitValue());
+                    return null;
+                }
+            } finally {
+                if (proc.isAlive()) proc.destroyForcibly().waitFor(1, TimeUnit.SECONDS);
             }
             if (!Files.isRegularFile(wav)) {
                 return null;
             }
             return Files.readAllBytes(wav);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
         } catch (Exception e) {
             ChatPatches.LOGGER.warn("[chatpatch] 系统语音异常: {}", e.toString());
             return null;
@@ -145,11 +149,18 @@ public final class LocalTts {
             return "";
         }
         String want = (langHint == null || langHint.isBlank()) ? voiceLanguageFor(text) : langHint;
+        String culture = obro1961.chatpatches.translate.LanguageRegistry.forProvider("system", want);
+        String code = obro1961.chatpatches.tts.EngineCaps.normalizeLangCode(want);
+        String sameLanguage = null;
         for (String v : voices) {
-            if (v.toLowerCase(java.util.Locale.ROOT).contains(want)) {
-                return v;
-            }
+            int slash = v.lastIndexOf('/');
+            if (slash < 0) continue;
+            String installed = v.substring(slash + 1).trim();
+            if (installed.equalsIgnoreCase(culture)) return v;
+            if (sameLanguage == null && code != null && code.equals(
+                    obro1961.chatpatches.tts.EngineCaps.normalizeLangCode(installed))) sameLanguage = v;
         }
+        if (sameLanguage != null) return sameLanguage;
         return voices.getFirst();
     }
 
@@ -201,10 +212,15 @@ public final class LocalTts {
                 pb.redirectErrorStream(true);
                 Process proc = pb.start();
                 byte[] raw;
-                try (var in = proc.getInputStream()) {
-                    raw = in.readAllBytes();
+                try {
+                    var read = new java.util.concurrent.FutureTask<byte[]>(() -> {
+                        try (var in = proc.getInputStream()) { return in.readAllBytes(); }
+                    });
+                    Thread.startVirtualThread(read);
+                    raw = read.get(10, TimeUnit.SECONDS);
+                } finally {
+                    if (proc.isAlive()) proc.destroyForcibly();
                 }
-                proc.waitFor(10, TimeUnit.SECONDS);
                 for (String line : new String(raw, StandardCharsets.UTF_8).split("\\R")) {
                     String t = line.trim();
                     if (!t.isEmpty()) {

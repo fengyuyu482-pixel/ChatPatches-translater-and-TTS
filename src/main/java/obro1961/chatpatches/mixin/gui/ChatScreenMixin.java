@@ -115,8 +115,7 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 									 MENU_Y_OFFSET = SEARCH_Y_OFFSET - MENU_HEIGHT - 6;
 
 	// context menu
-	@Unique private static final int GEAR = 20;
-	@Unique private static final net.minecraft.resources.Identifier GEAR_TEX = net.minecraft.resources.Identifier.fromNamespaceAndPath("chatpatches", "textures/gui/settings_gear.png");
+	@Unique private obro1961.chatpatches.gui.GearIcon chatpatches$gear;
 	@Unique private static ContextMenu contextMenu = new ContextMenu(null, -1, -1);
 	/**
 	 * @see #charTyped(CharacterEvent)
@@ -200,14 +199,9 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 	 */
 	@Inject(method = "init", at = @At("TAIL"))
 	protected void initSearchWidgets(CallbackInfo ci) {
-		// 原版按钮底框 + 齿轮图标（和 REI 那种“按钮里嵌图标”一致）
-		this.addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
-			net.minecraft.network.chat.Component.literal(""),
-			b -> { if (this.minecraft != null) this.minecraft.setScreen(obro1961.chatpatches.gui.ChatStudyYaclScreen.build(this)); })
-			.bounds(gearX(), gearY(), GEAR, GEAR)
-			.tooltip(Tooltip.create(Component.translatable("chatstudy.ui.settingsButton")))
-			.build());
-		this.addRenderableWidget(new obro1961.chatpatches.gui.GearIcon(gearX(), gearY(), GEAR));
+		chatpatches$gear = this.addRenderableWidget(new obro1961.chatpatches.gui.GearIcon(
+			b -> this.minecraft.setScreen(obro1961.chatpatches.gui.ChatStudyYaclScreen.build(this))));
+		chatpatches$positionGear();
 		searchButton = new SearchButton(2, height - 35,
 			me -> {
 				showSearchBar = !showSearchBar;
@@ -275,6 +269,7 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 	 */
 	@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/Screen;render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V"))
 	private void renderCustomWidgets(GuiGraphics graphics, int mX, int mY, float delta, CallbackInfo ci) {
+		chatpatches$positionGear();
 		graphics.pose().pushMatrix();
 
 		//? if <1.21.6 {
@@ -315,7 +310,7 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 	@Inject(method = "render", at = @At("TAIL"))
 	private void renderStudyOverlays(GuiGraphics graphics, int mX, int mY, float delta, CallbackInfo ci) {
 		obro1961.chatpatches.chatstudy.OutgoingPreview.syncInput(input.getValue());
-		obro1961.chatpatches.chatstudy.OutgoingPreview.renderBar(graphics, font, width, height, showSearchBar && config.search);
+		obro1961.chatpatches.chatstudy.OutgoingPreview.renderBar(graphics, font, width, height, showSearchBar && config.search, chatpatches$gear.getY());
 		contextMenu.render(graphics, mX, mY, delta);
 	}
 
@@ -467,7 +462,8 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 		ActiveTextCollector styleFinder, int h, int ticks, /*? if >=26.1 {*//*ChatComponent.DisplayMode*//*?} else {*/boolean/*?}*/ focused,
 		Operation<Void> captureClickableText, MouseButtonEvent mouse, boolean doubleClick
 	) {
-		if(!isMouseOverSettingsMenu(mouse.x(), mouse.y()) && !contextMenu.isMouseOver(mouse.x(), mouse.y())) {
+		if(!isMouseOverSettingsMenu(mouse.x(), mouse.y()) && !contextMenu.isMouseOver(mouse.x(), mouse.y())
+				&& (chatpatches$gear == null || !chatpatches$gear.isMouseOver(mouse.x(), mouse.y()))) {
 			captureClickableText.call(chat, styleFinder, h, ticks, focused);
 		}
 	/*?} else {*/
@@ -807,24 +803,10 @@ public abstract class ChatScreenMixin extends Screen implements ChatScreenAccess
 	}
 
 
-	@Unique private int chatRight() {
-		var ch = this.minecraft.gui.getChat();
-		double s = ch.getScale();
-		if (s <= 0) {
-			return net.minecraft.util.Mth.floor(ch.getWidth());
-		}
-		return net.minecraft.util.Mth.floor(ch.getWidth() * s);
-	}
-
-
-	@Unique private int gearX() {
-		// 锚定在聊天区域右缘外侧，适配任意屏幕分辨率与 GUI 缩放。
-		int x = chatRight() + 4 + obro1961.chatpatches.ChatPatches.config.gearOffsetX;
-		return Math.max(2, Math.min(this.width - GEAR - 2, x));
-	}
-	@Unique private int gearY() {
-		// 与搜索按钮同高，位于聊天底部与输入框之间。
-		int y = this.height - 37 - obro1961.chatpatches.ChatPatches.config.gearOffsetY;
-		return Math.max(2, Math.min(this.height - GEAR - 2, y));
+	@Unique private void chatpatches$positionGear() {
+		int x = obro1961.chatpatches.gui.GearLayout.x(width, minecraft.gui.getChat().getWidth(),
+			config.gearOffsetX, config.search, showSearchBar, showSettingsMenu);
+		int y = obro1961.chatpatches.gui.GearLayout.y(height, config.gearOffsetY);
+		chatpatches$gear.setPosition(x, y);
 	}
 }

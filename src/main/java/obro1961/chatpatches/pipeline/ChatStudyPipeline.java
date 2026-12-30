@@ -6,6 +6,7 @@ import obro1961.chatpatches.translate.ScriptDetector;
 import obro1961.chatpatches.translate.TranslateConfig;
 import obro1961.chatpatches.tts.ReadAloudConfig;
 import obro1961.chatpatches.tts.SpeechPolicy;
+import obro1961.chatpatches.tts.AudioPlayer.Ticket;
 
 import java.util.List;
 import java.util.concurrent.Executor;
@@ -58,7 +59,8 @@ public final class ChatStudyPipeline<M> {
          *                <b>必须传下去</b>：不加这个参数时它被丢掉，下游
          *                {@code LocalTts} 只好把同一份判断重算一遍。
          */
-        void speak(String speaker, String text, String voiceLang);
+        Ticket speechTicket();
+        void speak(String speaker, String text, String voiceLang, Ticket ticket);
 
         /**
          * 说话人是不是本机玩家。
@@ -88,8 +90,8 @@ public final class ChatStudyPipeline<M> {
     private final Executor executor;
     private final SpeechPolicy speech;
 
-    private TranslateConfig translateCfg;
-    private ReadAloudConfig speechCfg;
+    private volatile TranslateConfig translateCfg;
+    private volatile ReadAloudConfig speechCfg;
 
     /**
      * 消息组件 → 它的 {@code seq}（R16 点击后翻译要用：手动译文也得挂准 {@code refSeq}）。
@@ -290,9 +292,10 @@ public final class ChatStudyPipeline<M> {
         }
 
         // ① 朗读 —— 【一次算完】：优先共用入口打好的 sourceLang 标签
+        Ticket ticket = sink.speechTicket();
         Speech plan = planSpeech(type, parsed.speaker(), plain, sourceLang);
         if (plan != null && speech.allow(plan.text())) {
-            sink.speak(parsed.speaker(), plan.text(), plan.voiceLang());
+            sink.speak(parsed.speaker(), plan.text(), plan.voiceLang(), ticket);
         }
 
         // ② 翻译 —— 只翻玩家聊天，别的（死亡播报/进服/系统提示）不碰
@@ -312,7 +315,7 @@ public final class ChatStudyPipeline<M> {
                         // 译文只挂翻译结果，不带名字：名字在上面的原文行里已经有了，
                         // 再重复一遍是噪音。翻译器收到的本来也只有内容。
                         sink.attachTranslation(handle, tr, refLine);
-                        speakTranslation(parsed.speaker(), tr);
+                        speakTranslation(parsed.speaker(), tr, self, type, plain, ticket);
                     }
                 } catch (Exception e) {
                     sink.notice("§c[chatpatch] 翻译失败: §7" + e);
@@ -1343,46 +1346,21 @@ public final class ChatStudyPipeline<M> {
         return "en";
     }
 
-    /**
-     * <b>朗读的全部决策，一次算完：读不读、读什么、用什么嗓音。</b>
-     * 返回 {@code null} 表示不读。
-     *
-     * <p><b>为什么必须是一个方法</b>：这三件事依赖同一份文本分析。之前它们散在
-     * {@code shouldSpeak} / {@code speakable} / {@code pickVoiceFor} 三层各自判断，
-     * 结果是每加一条规则就只改一层、另一层漏掉 —— 出过两次真实故障：
-     * <ul>
-     *   <li>朗读那层没算数字，于是"数字读英文"整条规则不生效</li>
-     *   <li>英文嗓音那层和低层判断各写一遍字形检查，写岔了也没人发现</li>
-     * </ul>
-     * 现在只有这里判断。上层拿到 {@code null} 就不读，拿到 {@code Speech} 就照着读。
-     */
-    /** 朗读的一次“单元”：原文与译文共用同一套校验（长度/表情/策略），只有出口一个。 */
-    private void speakUnit(String who, String raw, String lang, boolean self) {
-        if (raw == null || raw.isBlank() || (self && !speechCfgAllowsSelf())) {
-            return;
-        }
-        if (SpeechPolicy.isEmoticon(raw)) {
-            return;
-        }
-        if (!speech.allow(raw)) {
-            return;
-        }
-        sink.speak(who, raw, lang);
+    public void resetSpeech() { speech.reset(); }
+
+    private boolean allowsSpeech(String type, String raw, boolean self, ReadAloudConfig a) {
+        return a != null && a.enabled && (!self || a.speakOwnMessages)
+                && (LogEntry.TYPE_CHAT.equals(type) || a.speakSystemMessages || matchesSystemKeyword(raw, translateCfg));
     }
 
-    private boolean speechCfgAllowsSelf() {
+    private void speakTranslation(String who, String translation, boolean self, String type, String plain, Ticket ticket) {
         ReadAloudConfig a = speechCfg;
-        return a != null && a.speakOwnMessages;
-    }
-    /** 译文朗读：开关 + 语言 + 校验，统一走 speakUnit。 */
-    private void speakTranslation(String who, String translation) {
-        ReadAloudConfig a = speechCfg;
-        if (a == null || !a.enabled || !a.readTranslation) {
-            return;
-        }
+        if (!allowsSpeech(type, plain, self, a) || !a.readTranslation || ticket.expired()
+                || SpeechPolicy.isEmoticon(translation) || !speech.allow(translation)) return;
         String lang = translateCfg == null ? "zh" : translateCfg.targetLanguage;
-        speakUnit(who, translation, lang, false);
+        sink.speak(who, translation, lang, ticket);
     }
+
     public Speech planSpeech(String type, String name, String body) {
         return planSpeech(type, name, body, null);
     }
@@ -1396,25 +1374,8 @@ public final class ChatStudyPipeline<M> {
         if (!a.readOriginal) {
             return null;
         }
-        // ★ 不读自己的话 —— <b>决策在这里，不在 Sink 里事后否决</b>。
-        //
-        // 服务器会把你发的消息原样广播回来，那条和别人的消息长得一模一样。
-        // 判据是【说话人】，不是"文本里含不含我刚发出去的内容"（那是启发式：
-        // 要设时间窗口，别人复读同一句还会被误伤）。
-        //
-        // 以前这个判断写在 {@code McSink.speak()} 里 —— 同一个决定有两个出口，
-        // 而 {@link Sink#isSelf} 加了却一直没人调用。现在只有一个出口。
-        // 附带好处：说话人从正文兜底抠出来之后（服务器消息常常丢发送者资料），
-        // 这条判断对那类消息也生效了。
-        if (!a.speakOwnMessages && sink.isSelf(name)) {
-            return null;
-        }
         String raw = plain(body);
-        if (raw.isBlank() || raw.indexOf(TRANSLATION_MARK) >= 0) {
-            return null;
-        }
-        // 只读玩家聊天（系统播报另有白名单）
-        if (!LogEntry.TYPE_CHAT.equals(type) && !matchesSystemKeyword(raw, translateCfg)) {
+        if (raw.isBlank() || raw.indexOf(TRANSLATION_MARK) >= 0 || !allowsSpeech(type, raw, sink.isSelf(name), a)) {
             return null;
         }
         if (raw.length() < a.minLength || raw.length() > a.maxLength) {
@@ -1433,17 +1394,10 @@ public final class ChatStudyPipeline<M> {
         if (Glossary.lookup(raw).keepOriginal()) {
             return null;
         }
-        // 目标语言与「读原文」无关：读不读由 readOriginal / onlyEnglish 决定（2026-10-21）
-        // ★★ 只读英语（用户要求）✗ —— 非英语原文一律不念
-        //
-        //   为什么：嗓音只有 zh/en 两档（LocalTts.voiceLanguageFor）✗，
-        //   拿英文嗓音念越南语/俄语就是怪声（用户实测听过 ✓）。
-        //   判据见 SpeechPolicy.isEnglishText —— 关键是排除【带变音符号的拉丁字母】✓，
-        //   否则 `xin chào`（拉丁字母 ✗）会被当成英语 ✗ 又会用英文嗓音念越南语 ✗。
-        //   配置项 readAloud.json 的 onlyEnglish（默认 true ✓）
-        // 该读了：把文本处理成能念的样子，并把嗓音一起定下来
-        String tagCode = sourceLang == null ? null : obro1961.chatpatches.translate.DialogLanguages.codeOf(sourceLang);
-        String voiceLang = (tagCode != null && !tagCode.isBlank()) ? tagCode : voiceLangOf(p);
+        // Keep the original locale for the final voice lookup. Language segmentation uses the shared short code.
+        String voiceLang = sourceLang == null ? voiceLangOf(p) : sourceLang;
+        if (translateCfg != null && obro1961.chatpatches.translate.Language.same(translateCfg.sourceLanguage, sourceLang)
+                && sourceLang != null) voiceLang = translateCfg.sourceLanguage;
         return new Speech(speakable(name, raw), voiceLang);
     }
 

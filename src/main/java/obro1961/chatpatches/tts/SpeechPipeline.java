@@ -51,6 +51,10 @@ public final class SpeechPipeline {
 
     /** @param hintLang 显式语言（原文=源语言、译文=目标语言）；null 则自动判断 */
     public static Result speak(String text, EngineCaps.Caps caps, Synth synth, String hintLang) {
+        return speak(text, caps, synth, hintLang, false);
+    }
+
+    public static Result speak(String text, EngineCaps.Caps caps, Synth synth, String hintLang, boolean rawPcm) {
         if (text == null || text.isBlank()) {
             return Result.failed();
         }
@@ -73,14 +77,23 @@ public final class SpeechPipeline {
         if (!caps.segment() || segs.size() <= 1) {
             String normHint = EngineCaps.normalizeLangCode(hintLang);
             String lang = (normHint != null && caps.supports(normHint)) ? normHint : dominantLang(segs);
+            // A fixed English source hint can also accompany a Chinese chat line (and vice versa).
+            if (segs.size() == 1 && dialogLangs != null && dialogLangs.containsAll(List.of("en", "zh"))) {
+                lang = segs.getFirst().lang();
+            }
             try {
-                byte[] pcm = AudioUtil.toPcm24k(synth.synth(text, lang));
+                byte[] audio = synth.synth(text, lang);
+                byte[] pcm = rawPcm ? audio : AudioUtil.toPcm24k(audio);
                 return pcm == null || pcm.length == 0 ? Result.failed() : Result.ok(pcm);
             } catch (Exception e) {
                 return Result.failed();
             }
         }
 
+        Synth decode = (input, language) -> {
+            byte[] audio = synth.synth(input, language);
+            return rawPcm ? audio : AudioUtil.toPcm24k(audio);
+        };
         // 分段引擎：先看是否所有段都支持
         List<SpeechSegmenter.Segment> usable = new ArrayList<>();
         for (SpeechSegmenter.Segment s : segs) {
@@ -96,7 +109,7 @@ public final class SpeechPipeline {
             String whole = (hintLang != null && caps.supports(hintLang)) ? hintLang : dominantLang(segs);
             String fallbackLang = caps.supports(whole) ? whole : usable.get(0).lang();
             try {
-                byte[] pcm = AudioUtil.toPcm24k(synth.synth(text, fallbackLang));
+                byte[] pcm = decode.synth(text, fallbackLang);
                 if (pcm != null && pcm.length > 0) {
                     return Result.ok(pcm);
                 }
@@ -104,30 +117,25 @@ public final class SpeechPipeline {
             }
             return Result.skipped();
         }
-        if (usable.size() == 1) {
-            try {
-                byte[] pcm = AudioUtil.toPcm24k(synth.synth(usable.get(0).text(), usable.get(0).lang()));
-                return pcm == null || pcm.length == 0 ? Result.failed() : Result.ok(pcm);
-            } catch (Exception e) {
-                return Result.failed();
-            }
-        }
-
-        List<byte[]> parts = collect(usable, caps.concurrency(), synth);
-        if (parts.isEmpty()) {
-            return Result.failed();
-        }
+        List<byte[]> parts = collect(usable, caps.concurrency(), decode);
+        if (parts.isEmpty()) return Result.failed();
         if (parts.size() < usable.size()) {
             // 有段失败：退回整句，避免吞字
             try {
-                byte[] whole = AudioUtil.toPcm24k(synth.synth(text, usable.get(0).lang()));
+                byte[] whole = decode.synth(text, usable.get(0).lang());
                 if (whole != null && whole.length > 0) {
                     return Result.ok(whole);
                 }
             } catch (Exception ignored) {
             }
+            return Result.failed();
         }
-        return Result.ok(AudioUtil.concat(parts));
+        List<byte[]> spaced = new ArrayList<>();
+        for (byte[] part : parts) {
+            if (!spaced.isEmpty()) spaced.add(AudioUtil.silence(60));
+            spaced.add(part);
+        }
+        return Result.ok(AudioUtil.concat(spaced));
     }
 
     private static final ExecutorService SEGMENT_POOL = Executors.newVirtualThreadPerTaskExecutor();
@@ -140,9 +148,8 @@ public final class SpeechPipeline {
         if (n == 1) {
             for (SpeechSegmenter.Segment s : segs) {
                 byte[] pcm = safe(s, synth);
-                if (pcm != null) {
+                if (pcm != null && pcm.length > 0) {
                     parts.add(pcm);
-                    parts.add(AudioUtil.silence(60));
                 }
             }
             return parts;
@@ -163,11 +170,15 @@ public final class SpeechPipeline {
         for (Future<byte[]> f : futures) {
             try {
                 byte[] pcm = f.get();
-                if (pcm != null) {
+                if (pcm != null && pcm.length > 0) {
                     parts.add(pcm);
-                    parts.add(AudioUtil.silence(60));
                 }
-            } catch (Exception ignored) {
+            } catch (InterruptedException cancelled) {
+                for (Future<byte[]> other : futures) other.cancel(true);
+                Thread.currentThread().interrupt();
+                return List.of();
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException ignored) {
+                // Missing segments trigger whole-sentence fallback above.
             }
         }
         return parts;
@@ -203,7 +214,7 @@ public final class SpeechPipeline {
 
     private static byte[] safe(SpeechSegmenter.Segment s, Synth synth) {
         try {
-            return AudioUtil.toPcm24k(synth.synth(s.text(), s.lang()));
+            return synth.synth(s.text(), s.lang());
         } catch (Exception e) {
             return null;
         }
