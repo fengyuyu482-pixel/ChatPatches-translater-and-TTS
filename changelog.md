@@ -1,5 +1,10 @@
 # Changelog
 
+## Chat Patches `2.7.0` for Minecraft 1.21.11 on Fabric
+- Save named API connections independently of other settings. Pair chat and speech with separate models and a single credential.
+- Pick preferred services from the saved list. Preserve legacy entries, per-direction routing and independent fallback settings.
+- Keep cancelled edits isolated, reject missing or ambiguous links and roll back failed paired writes.
+
 ## Chat Patches `2.6.0` for Minecraft 1.21.11 on Fabric
 - Add separate compatible chat and speech subscriptions, searchable model lists, authentication choices and per-direction preferences.
 - Keep legacy model IDs and thinking settings. Make reasoning switches optional per subscription. Reject reasoning-only output.

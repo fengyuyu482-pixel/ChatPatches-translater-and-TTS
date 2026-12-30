@@ -55,33 +55,32 @@ final class SettingsDraft {
         }
     }
 
-    ApiProvider addSubscription(boolean speech) {
-        ApiProvider p = new ApiProvider();
-        p.enabled = false;
-        p.subscription = true;
-        p.type = "openai";
-        if (!speech) p.route = TranslationRoute.ONLINE;
-        (speech ? voices : translations).add(p);
-        added.add(p);
-        touch(p);
-        p.name = "subscription-" + p.slot;
-        return p;
+    private static ApiProvider persisted(ApiProvider after, ApiProvider before, List<ApiProvider> live) {
+        if (after == null) return null;
+        var out = copy(after, ApiProvider.class);
+        // Switching a preferred provider belongs to the outer settings draft.
+        out.enabled = before != null && live.stream().anyMatch(p -> p != null && p.slot == before.slot && p.enabled);
+        return out;
     }
 
-    void removeSubscription(ApiProvider p, boolean speech) {
-        if (!p.subscription) return;
-        String id = Integer.toString(p.slot);
-        if (speech) {
-            voices.remove(p);
-            r.providers.remove(p);
-            if (id.equals(r.activeProvider)) r.activeProvider = "";
-        } else {
-            translations.remove(p);
-            t.providers.remove(p);
-            if (id.equals(t.activeProvider)) t.activeProvider = "";
-            if (id.equals(t.outgoingProvider)) t.outgoingProvider = "";
-        }
-        dirty = true;
+    private static void syncRow(List<ApiProvider> rows, ApiProvider before, ApiProvider after) {
+        if (before == null) {
+            if (after != null) rows.add(after);
+        } else if (after == null) rows.remove(before);
+        else rows.set(rows.indexOf(before), after);
+    }
+
+    void commit(Subscriptions.Entry before, Subscriptions.Entry after) {
+        var chat = copy(ConfigStore.translate(), TranslateConfig.class);
+        var voice = copy(ConfigStore.readAloud(), ReadAloudConfig.class);
+        var live = new Subscriptions.Entry(persisted(after.chat(), before.chat(), chat.providers),
+                persisted(after.speech(), before.speech(), voice.providers));
+        Subscriptions.update(chat, voice, before, live);
+        ConfigStore.applySettings(chat, voice);
+        Subscriptions.update(t, r, before, after);
+        syncRow(translations, before.chat(), after.chat());
+        syncRow(voices, before.speech(), after.speech());
+        obro1961.chatpatches.chatstudy.ChatStudyBridge.applyConfigNow();
     }
 
     static boolean blank(String s) { return s == null || s.isBlank(); }

@@ -105,6 +105,7 @@ public final class ConfigStore {
         scanEnabledDecided("2-readaloud.json");
         migrateReadAloudDefaults();
         assignSlots(readAloud);   // ★ 朗读侧也发号 ✓（翻译/朗读两边同一套身份规则 ✓）
+        Subscriptions.resolve(translate, readAloud);
         // ★ 5-record.json（D5 五份的最后一份）：之前一直缺，灌回条数写死在 ChatPatches 里。
         record = load("5-record.json", obro1961.chatpatches.chatlog.RecordConfig.class,
                 obro1961.chatpatches.chatlog.RecordConfig::new);
@@ -411,9 +412,9 @@ public final class ConfigStore {
     }
     /** Commit only on Save. Drafts are never observed by the chat or audio workers. */
     public static synchronized void applySettings(TranslateConfig t, ReadAloudConfig r) {
+        Subscriptions.resolve(t, r);
         try {
-            writeConfig("1-translate.json", t);
-            writeConfig("2-readaloud.json", r);
+            if (dir != null) writePair(t, r);
         } catch (IOException e) {
             ChatPatches.LOGGER.warn("[chatpatch] Could not save subscriptions", e);
             throw new java.io.UncheckedIOException(e);
@@ -425,12 +426,12 @@ public final class ConfigStore {
     }
 
     /** 保存翻译配置。 */
-    public static void saveTranslate() {
+    public static synchronized void saveTranslate() {
         save("1-translate.json", translate());
     }
 
     /** 保存朗读配置。 */
-    public static void saveReadAloud() {
+    public static synchronized void saveReadAloud() {
         save("2-readaloud.json", readAloud());
     }
 
@@ -709,11 +710,47 @@ public final class ConfigStore {
         catch (IOException e) { ChatPatches.LOGGER.warn("[chatpatch] 写配置 {} 失败: {}", file, e.toString()); }
     }
 
+    private static void writePair(TranslateConfig t, ReadAloudConfig r) throws IOException {
+        String chat = "1-translate.json", voice = "2-readaloud.json";
+        Path first = dir.resolve(chat);
+        String previous = Files.exists(first) ? Files.readString(first) : null;
+        String next = diskText(chat, t), audio = diskText(voice, r);
+        boolean changed = !next.equals(previous);
+        if (changed) writeText(chat, next);
+        try {
+            writeText(voice, audio);
+        } catch (IOException failure) {
+            if (changed) try {
+                if (previous == null) Files.deleteIfExists(first);
+                else writeText(chat, previous);
+            } catch (IOException rollback) { failure.addSuppressed(rollback); }
+            throw failure;
+        }
+    }
+
+    private static String diskText(String file, Object value) {
+        var root = GSON.toJsonTree(value).getAsJsonObject();
+        if (value instanceof ReadAloudConfig && providersOf(root) != null) {
+            for (var element : providersOf(root)) {
+                if (!element.isJsonObject()) continue;
+                var item = element.getAsJsonObject();
+                if (str(item, "connectionId").isBlank()) continue;
+                for (String field : List.of("baseUrl", "apiKey", "authMode", "authHeader", "authPrefix", "title")) {
+                    item.remove(field);
+                }
+            }
+        }
+        return keepSecretOnDisk(file, GSON.toJson(root));
+    }
+
     // A failed or interrupted write must not truncate the last good configuration.
     private static void writeConfig(String file, Object value) throws IOException {
         if (dir == null || value == null) return;
+        writeText(file, diskText(file, value));
+    }
+
+    private static void writeText(String file, String text) throws IOException {
         Path target = dir.resolve(file);
-        String text = keepSecretOnDisk(file, GSON.toJson(value));
         Path temp = Files.createTempFile(dir, file, ".tmp");
         try {
             Files.writeString(temp, text, StandardCharsets.UTF_8);
@@ -746,6 +783,7 @@ public final class ConfigStore {
                     continue;
                 }
                 com.google.gson.JsonObject n = ne.getAsJsonObject();
+                if ("2-readaloud.json".equals(file) && !str(n, "connectionId").isBlank()) continue;
                 com.google.gson.JsonObject o = matchSlot(oldList, n);
                 if (o == null || !str(o, "baseUrl").equals(str(n, "baseUrl"))
                         || !str(o, "endpoint").equals(str(n, "endpoint"))) {

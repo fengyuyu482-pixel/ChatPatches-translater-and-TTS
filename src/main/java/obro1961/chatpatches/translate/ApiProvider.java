@@ -89,6 +89,8 @@ public class ApiProvider {
     public TranslationRoute route;
     /** Only entries explicitly added by the subscription editor are removable. */
     public boolean subscription;
+    /** Shared connection UUID. Only the chat side stores credentials for a linked pair. */
+    public String connectionId;
     /** Optional protocol-specific translation preference. Null preserves existing extraBody options. */
     public ThinkingMode thinkingMode;
 

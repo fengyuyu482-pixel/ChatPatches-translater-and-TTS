@@ -22,6 +22,7 @@ public final class Regression {
         checkLayout();
         checkTokens();
         checkServiceSettings();
+        checkSavedConnections();
         checkTranslation();
         checkSubscriptions();
         checkSpeech();
@@ -115,6 +116,76 @@ public final class Regression {
             java.nio.file.Files.deleteIfExists(temp);
         }
         System.out.println("PASS separate translation and speech slots, same-destination credential retention");
+    }
+
+    static void checkSavedConnections() throws Exception {
+        var dir = ConfigStore.class.getDeclaredField("dir");
+        dir.setAccessible(true);
+        var previous = dir.get(null);
+        var temp = java.nio.file.Files.createTempDirectory("chatpatches-connections-");
+        var file = temp.resolve("1-translate.json");
+        var audio = temp.resolve("2-readaloud.json");
+        var gson = new com.google.gson.Gson();
+        try {
+            dir.set(null, temp);
+            var t = new TranslateConfig();
+            var r = new ReadAloudConfig();
+            var a = Subscriptions.create(false);
+            var b = Subscriptions.create(true);
+            var other = Subscriptions.create(false);
+            a.slot = 7; other.slot = 8; b.slot = 8;
+            a.title = b.title = other.title = "Same name";
+            a.baseUrl = b.baseUrl = other.baseUrl = "https://example.invalid/v1/chat/completions";
+            a.apiKey = "synthetic-shared";
+            other.apiKey = "synthetic-other";
+            a.model = "fast"; a.thinkingMode = ThinkingMode.DISABLED;
+            b.ttsModel = "speaker"; b.extraBody = Map.of("voice_name", "alloy");
+            t.providers.add(other);
+            var pair = new Subscriptions.Entry(a,b);
+            var empty = new Subscriptions.Entry(null,null);
+            Subscriptions.update(t,r,empty,pair);
+            check(Subscriptions.entries(t,r).size()==3 && !a.enabled && !b.enabled,"independent by default");
+            a.connectionId = b.connectionId = UUID.randomUUID().toString();
+            a.enabled = b.enabled = true;
+            t.activeProvider = "7"; t.outgoingProvider = "8"; r.activeProvider = "8";
+            ConfigStore.applySettings(t,r);
+            ConfigStore.saveReadAloud();
+            ConfigStore.saveTranslate();
+            String raw = java.nio.file.Files.readString(file);
+            String speech = java.nio.file.Files.readString(audio);
+            check(raw.contains(a.apiKey) && !speech.contains("apiKey") && !speech.contains("baseUrl")
+                    && !speech.contains(a.apiKey) && !speech.contains(other.apiKey),"single persisted credential");
+            var reload = gson.fromJson(raw,TranslateConfig.class);
+            var voices = gson.fromJson(speech,ReadAloudConfig.class);
+            var v = voices.providers.getFirst();
+            Subscriptions.resolve(reload,voices);
+            check(v.apiKey.equals(a.apiKey) && v.canSpeak() && v.thinkingMode==null && v.model.isEmpty()
+                    && v.ttsModel.equals("speaker") && "alloy".equals(v.extraBody.get("voice_name")),"paired reload");
+            check(ApiEndpoint.speech(v.baseUrl).getPath().equals("/v1/audio/speech"),"shared full chat URL");
+            reload.providers.getFirst().connectionId = a.connectionId;
+            Subscriptions.resolve(reload,voices);
+            check(v.apiKey.isBlank() && v.baseUrl.isBlank() && !v.enabled,"ambiguous connection blocked");
+            reload.providers.clear(); v.apiKey="stale"; v.enabled=true;
+            Subscriptions.resolve(reload,voices);
+            check(!v.enabled && v.apiKey.isBlank(),"missing link disabled");
+            Subscriptions.update(t,r,pair,empty);
+            check(r.providers.isEmpty() && t.providers.size()==1 && t.activeProvider.isEmpty()
+                    && r.activeProvider.isEmpty() && t.outgoingProvider.equals("8") && r.nextSlot==8,"paired removal");
+            java.nio.file.Files.delete(audio);
+            java.nio.file.Files.createDirectory(audio);
+            try {
+                ConfigStore.applySettings(reload,voices);
+                throw new AssertionError("paired write expected to fail");
+            } catch (java.io.UncheckedIOException expected) {
+                check(java.nio.file.Files.readString(file).equals(raw) && ConfigStore.translate()==t,"rollback after speech write failure");
+            }
+        } finally {
+            dir.set(null,previous);
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(audio);
+            java.nio.file.Files.deleteIfExists(temp);
+        }
+        System.out.println("PASS shared connections, single credential, reload, conflicting IDs, deletion and rollback");
     }
 
     static void checkLayout() {
