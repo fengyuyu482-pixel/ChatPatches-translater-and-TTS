@@ -60,6 +60,23 @@ final class SettingsDraft {
         else rows.set(rows.indexOf(before), after);
     }
 
+    /** Save just the library toggles in one paired write, leaving the parent screen's edits pending. */
+    void commitSwitches(Map<ApiProvider, Boolean> edits) {
+        if (edits.isEmpty()) return;
+        var chat = copy(ConfigStore.translate(), TranslateConfig.class);
+        var voice = copy(ConfigStore.readAloud(), ReadAloudConfig.class);
+        for (var entry : edits.entrySet()) {
+            var original = entry.getKey();
+            // Slot ids are scoped to one engine. Never match the other half by name or model.
+            var rows = t.providers.contains(original) ? chat.providers : voice.providers;
+            var target = rows.stream().filter(p -> p != null && p.slot == original.slot).findFirst().orElseThrow();
+            target.enabled = entry.getValue();
+        }
+        ConfigStore.applySettings(chat, voice);
+        edits.forEach((provider, enabled) -> provider.enabled = enabled);
+        obro1961.chatpatches.chatstudy.ChatStudyBridge.applyConfigNow();
+    }
+
     void commit(Subscriptions.Entry before, Subscriptions.Entry after) {
         commitSubscription(before, after, t.activeProvider, t.outgoingProvider, r.activeProvider);
     }

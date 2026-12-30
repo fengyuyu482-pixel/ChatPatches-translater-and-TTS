@@ -120,9 +120,45 @@ final class YaclServices {
         return Component.literal((blank(name) ? label("s.subscription").getString() : name)
                 + (item.chat() == null ? "  V#" : "  #") + p.slot);
     }
+    private static String incomplete(ApiProvider p, boolean speech) {
+        if (!p.implemented) return "s.missing";
+        if (blank(speech ? p.ttsModel : p.model)) return "s.noModelName";
+        if (!ApiEndpoint.valid(p.baseUrl)) return "s.badUrl";
+        if (blank(p.apiKey) && !ApiEndpoint.local(p.baseUrl) && !"none".equals(p.authMode)) return "s.noKey";
+        return null;
+    }
+
+    private static Option<Boolean> serviceSwitch(SettingsDraft d, ApiProvider p, boolean speech) {
+        String model = speech ? p.ttsModel : p.model;
+        String issue = incomplete(p, speech);
+        var name = label(speech ? "s.voiceModel" : "s.chatModel").copy().append("  ");
+        if (first(p, speech ? d.r.activeProvider : d.t.activeProvider))
+            name.append(label(speech ? "s.voiceFirst" : "s.chatFirst")).append("  ");
+        if (!speech && first(p, d.t.outgoingProvider)) name.append(label("s.outFirst")).append("  ");
+        name.append(blank(model) ? label("s.noModels") : Component.literal(model));
+        return Option.<Boolean>createBuilder().name(name)
+                .description(OptionDescription.of(issue == null ? label("s.toggleHelp")
+                        : label("s.edit").copy().append(" · ").append(label(issue))))
+                // An incomplete legacy subscription can still be switched off.
+                .available(p.enabled || issue == null)
+                .binding(p.enabled, () -> p.enabled, value -> p.enabled = value)
+                .controller(o -> BooleanControllerBuilder.create(o).coloured(true)
+                        .formatValue(on -> Component.translatable(on ? "text.chatpatches.on" : "text.chatpatches.off")))
+                .build();
+    }
+
+    private static boolean pendingSwitches(YACLScreen screen) {
+        if (!screen.pendingChanges()) return false;
+        warn(screen, "s.saveSwitches");
+        return true;
+    }
+
     private static void library(SettingsDraft d, YACLScreen parent) {
+        var switches = new LinkedHashMap<ApiProvider, Option<Boolean>>();
         var page = ConfigCategory.createBuilder().name(label("s.library"))
-                .option(button(label("s.add"), "s.newHint", s -> edit(d, parent, new Subscriptions.Entry(null, null))));
+                .option(button(label("s.add"), "s.newHint", s -> {
+                    if (!pendingSwitches(s)) edit(d, parent, new Subscriptions.Entry(null, null));
+                }));
         for (var item : Subscriptions.entries(d.t, d.r)) {
             var p = item.owner();
             if (!p.subscription && !p.enabled && blank(p.baseUrl) && blank(p.apiKey) && blank(p.model)
@@ -131,22 +167,36 @@ final class YaclServices {
             for (boolean speech : new boolean[]{false, true}) {
                 var part = speech ? item.speech() : item.chat();
                 if (part == null) continue;
-                String model = speech ? part.ttsModel : part.model;
-                boolean first = Integer.toString(part.slot).equals(speech ? d.r.activeProvider : d.t.activeProvider);
-                group.option(note("s.library", label(speech ? "s.voiceModel" : "s.chatModel").copy().append("  ")
-                        .append(blank(model) ? label("s.noModels") : Component.literal(model))
-                        .append("  ").append(label(!part.enabled ? "s.off" : first ? "s.selected" : "s.enabled"))));
+                var option = serviceSwitch(d, part, speech);
+                switches.put(part, option);
+                group.option(option);
             }
-            group.option(button(label("s.edit"), "s.voiceHint", s -> edit(d, parent, item)));
-            if (item.removable()) group.option(button(label("s.remove"), "s.removeConfirm", s ->
-                    open(new ConfirmScreen(ok -> {
-                        if (!ok) { open(s); return; }
-                        try { d.commit(item, new Subscriptions.Entry(null, null)); library(d, parent); }
-                        catch (java.io.UncheckedIOException failure) { open(s); warn(s, "s.writeFail"); }
-                    }, label("s.removeConfirm"), title(item), label("s.remove"), label("s.cancel")))));
+            group.option(button(label("s.edit"), "s.voiceHint", s -> {
+                if (!pendingSwitches(s)) edit(d, parent, item);
+            }));
+            if (item.removable()) group.option(button(label("s.remove"), "s.removeConfirm", s -> {
+                if (pendingSwitches(s)) return;
+                open(new ConfirmScreen(ok -> {
+                    if (!ok) { open(s); return; }
+                    try { d.commit(item, new Subscriptions.Entry(null, null)); library(d, parent); }
+                    catch (java.io.UncheckedIOException failure) { open(s); warn(s, "s.writeFail"); }
+                }, label("s.removeConfirm"), title(item), label("s.remove"), label("s.cancel")));
+            }));
             page.group(group.build());
         }
-        open(YetAnotherConfigLib.createBuilder().title(label("s.library")).category(page.build()).build().generateScreen(parent));
+        var yacl = YetAnotherConfigLib.createBuilder().title(label("s.library")).category(page.build()).build();
+        open(new YACLScreen(yacl, parent) {
+            @Override public void finishOrSave() {
+                if (!pendingChanges()) { onClose(); return; }
+                var edits = new IdentityHashMap<ApiProvider, Boolean>();
+                switches.forEach((p, option) -> {
+                    if (option.changed() && option.available()) edits.put(p, option.pendingValue());
+                });
+                try { d.commitSwitches(edits); }
+                catch (java.io.UncheckedIOException failure) { warn(this, "s.writeFail"); return; }
+                library(d, parent);
+            }
+        });
     }
     private static void warn(YACLScreen screen, String key) {
         screen.setSaveButtonMessage(label(key), label(key));

@@ -1,5 +1,8 @@
 # Changelog
 
+## Chat Patches `2.7.2` for Minecraft 1.21.11 on Fabric
+- Toggle translation and speech independently from My subscriptions. Save the changes together without modifying model preferences or unrelated settings.
+
 ## Chat Patches `2.7.1` for Minecraft 1.21.11 on Fabric
 - Restore the four YACL categories and language picker for both the chat gear and Mod Menu. Requires YACL v3.
 - Keep paired subscription storage, model selection and per-direction preferences in YACL.

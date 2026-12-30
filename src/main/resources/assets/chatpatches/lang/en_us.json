@@ -5,6 +5,8 @@
   "chatstudy.ui.s.chatBackup": "Chat alt.",
   "chatstudy.ui.s.outFirst": "Outgoing",
   "chatstudy.ui.s.promote": "Click to make this the first choice, then save.",
+  "chatstudy.ui.s.toggleHelp": "Save to switch this model on or off. Preferences and global settings stay unchanged.",
+  "chatstudy.ui.s.saveSwitches": "Save or undo switches first",
   "chatstudy.ui.s.library": "Subscriptions",
   "chatstudy.ui.s.store": "Save API",
   "chatstudy.ui.s.edit": "Edit subscription",

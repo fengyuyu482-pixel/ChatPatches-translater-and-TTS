@@ -5,6 +5,8 @@
   "chatstudy.ui.s.chatBackup": "翻译备用",
   "chatstudy.ui.s.outFirst": "发出首选",
   "chatstudy.ui.s.promote": "点击设为首选，再保存。",
+  "chatstudy.ui.s.toggleHelp": "只控制此订阅的对应模型。点「保存」生效，首选顺序和总开关保持不变。",
+  "chatstudy.ui.s.saveSwitches": "请先保存或撤销开关修改",
   "chatstudy.ui.s.library": "我的订阅",
   "chatstudy.ui.s.store": "保存订阅",
   "chatstudy.ui.s.edit": "编辑订阅",
