@@ -6,15 +6,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.*;
-import dev.isxander.yacl3.api.Option;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectList;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
-import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.player.RemotePlayer;
@@ -35,7 +32,6 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -203,45 +199,15 @@ public class Config {
 
 	public boolean logMessageStructures = false;
 
-    /**
-     * Initializes {@linkplain ChatPatches#config the config} according to installed
-	 * mods ({@link YaclConfig} if relevant, else Config) and populates its values
-	 * according to {@link #deserialize()}.
-	 *
-	 * @apiNote Should only be called once.
-     */
     public static Config initialize() {
-        FabricLoader f = FabricLoader.getInstance();
-        obro1961.chatpatches.translate.ConfigStore.ensureConfigVersion(f.getConfigDir());
-		boolean accessibleInGame = f.isModLoaded("modmenu") || (f.isModLoaded("catalogue") && f.isModLoaded("menulogue"));
-
-		// ensures yacl config is used if available
-		config = accessibleInGame ? new YaclConfig() : DEFAULTS;
-		//setDefaults() but req for the YaclConfig check to work
-
+        obro1961.chatpatches.translate.ConfigStore.ensureConfigVersion(FabricLoader.getInstance().getConfigDir());
+        config = new Config();
         deserialize();
-
-		return config;
+        return config;
     }
 
     public Screen getConfigScreen(Screen parent) {
-		var str = "https://modrinth.com/mod/" + /*? if config: =yacl {*/"yacl"/*?} else {*//*"cloth-config"*//*?}*/;
-        var link = URI.create(str);
-		var modTitle = /*? if config: =yacl {*/"YACL"/*?} else {*//*"Cloth Config"*//*?}*/;
-
-        return new ConfirmScreen(
-            clicked -> {
-                if(clicked) {
-					ConfirmLinkScreen.confirmLinkNow(/*? if >1.20.2 {*/ parent, link /*?} else {*//*str, parent, true*//*?}*/);
-				} else {
-					mc().setScreen(parent);
-				}
-            },
-            Component.translatable(YaclConfig.HELP_PREFIX + "missing").withStyle(ChatFormatting.RED),
-            Component.translatable(YaclConfig.DESCRIPTION_PREFIX + "help.missing", modTitle).withStyle(ChatFormatting.GRAY),
-            CommonComponents.GUI_CONTINUE,
-            CommonComponents.GUI_BACK
-        );
+        return obro1961.chatpatches.gui.StudySettingsScreen.build(parent);
     }
 
     /**
@@ -636,7 +602,7 @@ public class Config {
     }
 
 	protected void resetValues() {
-		config = (config instanceof YaclConfig) ? new YaclConfig() : DEFAULTS;
+		config = new Config();
 	}
 
 	protected @Nullable IntConstraints getRange(String optionKey) {
@@ -725,7 +691,7 @@ public class Config {
      * as a "config option" or "option". This is
      * because those are correct, but "setting"
      * is used only to avoid confusion with the
-     * existing {@link Option} class.
+     * existing option class.
      */
     public static class Setting<T> {
         /**

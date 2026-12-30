@@ -124,12 +124,11 @@ dependencies {
             modstitchModImplementation("net.fabricmc.fabric-api:fabric-lifecycle-events-v1")
             modstitchModImplementation("net.fabricmc.fabric-api:fabric-networking-api-v1")
             modstitchModImplementation("net.fabricmc.fabric-api:fabric-screen-api-v1")
+            modstitchModImplementation("net.fabricmc.fabric-api:fabric-message-api-v1")
         } else {
             modstitchModImplementation("net.fabricmc.fabric-api:fabric-api:$fapi")
         }
     }
-
-    modstitchModImplementation("dev.isxander:yet-another-config-lib:${d("yacl")}-fabric")
 
     modstitchModImplementation("com.terraformersmc:modmenu:${d("modmenu")}")
 
@@ -292,10 +291,6 @@ stonecutter { // https://stonecutter.kikugie.dev/wiki/config/params
 
     dependencies {
         put("java", javaStr())
-        put("config", when {
-            current.parsed >= "1.19" -> "yacl"
-            else -> "cloth"
-        })
     }
 
     swaps {

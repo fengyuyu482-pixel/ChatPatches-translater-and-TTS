@@ -3,12 +3,7 @@ package obro1961.chatpatches.translate;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 翻译配置块。
- *
- * <p>现在<b>全部放文件</b>（{@code config/chatpatches/translate.json}），
- * 以后要进游戏界面的话，用 YACL 的"分组 + 按钮"做服务商列表即可（分组=一个服务商）。
- */
+/** Settings for 1-translate.json. */
 public class TranslateConfig {
 
     /** 总开关。 */

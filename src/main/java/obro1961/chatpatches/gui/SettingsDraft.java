@@ -1,0 +1,140 @@
+package obro1961.chatpatches.gui;
+
+import com.google.gson.Gson;
+import net.minecraft.client.Minecraft;
+import obro1961.chatpatches.ChatPatches;
+import obro1961.chatpatches.chatlog.RecordConfig;
+import obro1961.chatpatches.config.Config;
+import obro1961.chatpatches.translate.*;
+import obro1961.chatpatches.tts.ReadAloudConfig;
+import java.util.*;
+
+/** One isolated draft per screen. In particular, never replace the live record sequence. */
+final class SettingsDraft {
+    private static final Gson GSON = new Gson();
+    final TranslateConfig t = copy(ConfigStore.translate(), TranslateConfig.class);
+    final ReadAloudConfig r = copy(ConfigStore.readAloud(), ReadAloudConfig.class);
+    final RecordConfig history = copy(ConfigStore.record(), RecordConfig.class);
+    final Config display = new Config();
+    final List<ApiProvider> translations = new ArrayList<>(), voices = new ArrayList<>();
+    private final Set<ApiProvider> added = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<ApiProvider,String> oldUrls = new IdentityHashMap<>();
+    private final Map<ApiProvider,String> oldKeys = new IdentityHashMap<>();
+    private final Set<ApiProvider> replaced = Collections.newSetFromMap(new IdentityHashMap<>());
+    boolean dirty;
+
+    private static <T> T copy(T source, Class<T> type) {
+        return GSON.fromJson(GSON.toJsonTree(source), type);
+    }
+
+    SettingsDraft() {
+        displayFields(ChatPatches.config, display);
+        if (t.disabledGlossaries == null) t.disabledGlossaries = new ArrayList<>();
+        collect(t.providers, ConfigStore.defaultTranslate().providers, translations);
+        collect(r.providers, ConfigStore.defaultReadAloud().providers, voices);
+    }
+
+    // Keep the exact provider object for each slot. Legacy 'bili' can coexist with an empty 'bilibili'.
+    private void collect(List<ApiProvider> stored, List<ApiProvider> defaults, List<ApiProvider> rows) {
+        for (ApiProvider p : stored) {
+            if (p == null) continue;
+            oldUrls.put(p, destination(p));
+            oldKeys.put(p, p.apiKey);
+            if ("bilibili".equals(p.name) && !p.enabled && blank(p.baseUrl) && blank(p.endpoint)
+                    && blank(p.apiKey) && blank(p.model) && stored.stream().anyMatch(x -> x != null && "bili".equals(x.name))) continue;
+            rows.add(p);
+        }
+        for (ApiProvider p : defaults) {
+            if (rows.stream().anyMatch(x -> p.name.equals(x.name) || (p.name.equals("bili") && "bilibili".equals(x.name)))) continue;
+            p.enabled = false;
+            p.slot = 0;
+            rows.add(p);
+            added.add(p);
+        }
+    }
+
+    static boolean blank(String s) { return s == null || s.isBlank(); }
+
+    void touch(ApiProvider p) {
+        dirty = true;
+        if (!added.remove(p)) return;
+        if (translations.contains(p)) {
+            p.slot = ++t.nextSlot;
+            t.providers.add(p);
+        } else {
+            p.slot = ++r.nextSlot;
+            r.providers.add(p);
+        }
+    }
+
+    private static String destination(ApiProvider p) {
+        return Objects.toString(p.baseUrl, "") + "\u0000" + Objects.toString(p.endpoint, "");
+    }
+    void address(ApiProvider p, boolean get, String value) {
+        touch(p);
+        if (get) p.endpoint = value; else p.baseUrl = value;
+    }
+    void key(ApiProvider p, String value) {
+        if (value.isBlank()) { replaced.remove(p); p.apiKey = oldKeys.getOrDefault(p, ""); return; }
+        touch(p);
+        replaced.add(p);
+        p.apiKey = value.trim();
+    }
+    boolean changedKey(ApiProvider p) { return replaced.contains(p); }
+    boolean needsNewKey(ApiProvider p) {
+        return !blank(p.apiKey) && !replaced.contains(p) && oldUrls.containsKey(p) && !Objects.equals(oldUrls.get(p), destination(p));
+    }
+
+    void save() {
+        var live = ConfigStore.translate();
+        boolean reload = !Objects.equals(live.disabledGlossaries, t.disabledGlossaries);
+        boolean outgoingChanged = !Objects.equals(live.outgoingSourceLanguage, t.outgoingSourceLanguage);
+        String preferred = outgoingChanged ? t.outgoingSourceLanguage : t.targetLanguage;
+        String fallback = outgoingChanged ? t.targetLanguage : t.outgoingSourceLanguage;
+        ConfigStore.applySettings(t, r);
+        if (reload) Glossary.load();
+        displayFields(display, ChatPatches.config);
+        Config.serialize();
+        var current = ConfigStore.record();
+        current.restoreLimit = history.restoreLimit;
+        current.restoreDays = history.restoreDays;
+        current.restoreOncePerLaunch = history.restoreOncePerLaunch;
+        current.historyBoundary = history.historyBoundary;
+        ConfigStore.saveRecord();
+        obro1961.chatpatches.chatstudy.ChatStudyBridge.applyConfigNow();
+        if ("sync_mc".equals(t.languageSyncMode)) {
+            var mc = Minecraft.getInstance();
+            String code = LanguageRegistry.preferredLocale(preferred);
+            if (code == null || !mc.getLanguageManager().getLanguages().containsKey(code)) {
+                code = LanguageRegistry.preferredLocale(fallback);
+            }
+            if (code != null && mc.getLanguageManager().getLanguages().containsKey(code)
+                    && !code.equals(mc.getLanguageManager().getSelected())) {
+                mc.getLanguageManager().setSelected(code);
+                mc.options.languageCode = code;
+                mc.options.save();
+                mc.reloadResourcePacks();
+            }
+        }
+    }
+
+    private static void displayFields(Config from, Config to) {
+        to.gearOffsetX = from.gearOffsetX;
+        to.gearOffsetY = from.gearOffsetY;
+        to.contextMenu = from.contextMenu;
+        to.contextDeletionWarning = from.contextDeletionWarning;
+        to.contextDeletionSizzle = from.contextDeletionSizzle;
+        to.contextReplyFormat = from.contextReplyFormat;
+        to.time = from.time;
+        to.timeDate = from.timeDate;
+        to.counter = from.counter;
+        to.name = from.name;
+        to.chatWidth = from.chatWidth;
+        to.chatHeight = from.chatHeight;
+        to.chatMaxMessages = from.chatMaxMessages;
+        to.search = from.search;
+        to.caseSensitive = from.caseSensitive;
+        to.regex = from.regex;
+        to.searchEmptyShowsFullChat = from.searchEmptyShowsFullChat;
+    }
+}

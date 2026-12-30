@@ -1,5 +1,8 @@
 # Changelog
 
+## Chat Patches `2.5.0` for Minecraft 1.21.11 on Fabric
+- Native settings pages, staged edits and slot-based service controls. No YACL required.
+
 ## Chat Patches `2.4.1` for Minecraft 1.21.11 on Fabric
 - Keep the settings button and click target together across chat scales and GUI sizes.
 - Protect original tokens once and distinguish cancelled translations from failures.

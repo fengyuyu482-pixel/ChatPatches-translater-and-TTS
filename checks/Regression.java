@@ -21,6 +21,7 @@ public final class Regression {
         checkRegistry();
         checkLayout();
         checkTokens();
+        checkServiceSettings();
         checkTranslation();
         checkSpeech();
         System.out.println("PASS all offline checks");
@@ -72,6 +73,47 @@ public final class Regression {
         check("other".equals(VoiceSpec.pick("zh=one;default=other","ja")),"fallback");
         check("fixed".equals(ServiceVoices.pick("","fixed","ja","openai_tts")),"explicit voice");
         System.out.println("PASS 85 languages, 124 locales, 19 exclusions, aliases, translation and TTS formats");
+    }
+
+    static void checkServiceSettings() throws Exception {
+        var translation = ConfigStore.defaultTranslate();
+        var speech = ConfigStore.defaultReadAloud();
+        ConfigStore.setTranslateForTest(translation);
+        ConfigStore.setReadAloudForTest(speech);
+        var writer = translation.providers.getFirst();
+        var reader = speech.providers.getFirst();
+        check(writer.slot == reader.slot, "shared slot number fixture");
+        ConfigStore.markEnabledDecided(writer);
+        check(ConfigStore.isEnabledDecided(writer) && !ConfigStore.isEnabledDecided(reader), "independent switches");
+
+        var dir = ConfigStore.class.getDeclaredField("dir");
+        dir.setAccessible(true);
+        var previous = dir.get(null);
+        var temp = java.nio.file.Files.createTempDirectory("chatpatches-test-");
+        var file = temp.resolve("1-translate.json");
+        try {
+            dir.set(null, temp);
+            writer.apiKey = "synthetic-test-value";
+            writer.baseUrl = "https://example.invalid/v1";
+            ConfigStore.saveTranslate();
+            writer.apiKey = "";
+            ConfigStore.saveTranslate();
+            check(java.nio.file.Files.readString(file).contains("synthetic-test-value"), "blank keeps same slot");
+            writer.slot = 42;
+            ConfigStore.saveTranslate();
+            check(!java.nio.file.Files.readString(file).contains("synthetic-test-value"), "no inheritance by name");
+            writer.apiKey = "synthetic-test-value";
+            ConfigStore.saveTranslate();
+            writer.apiKey = "";
+            writer.baseUrl = "https://other.invalid/v1";
+            ConfigStore.saveTranslate();
+            check(!java.nio.file.Files.readString(file).contains("synthetic-test-value"), "different URL");
+        } finally {
+            dir.set(null, previous);
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(temp);
+        }
+        System.out.println("PASS separate translation and speech slots, same-destination credential retention");
     }
 
     static void checkLayout() {

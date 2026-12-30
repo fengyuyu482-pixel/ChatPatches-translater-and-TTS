@@ -434,7 +434,7 @@ public final class ChatStudyBridge {
         detectWatcher = new Thread(() -> {
             while (true) {
                 try {
-                    obro1961.chatpatches.gui.ChatStudyYaclScreen.autoDetectNow();
+                    obro1961.chatpatches.translate.LocalServiceDefaults.autoDetectNow();
                     Thread.sleep(sec * 1000L);
                 } catch (InterruptedException e) {
                     return;

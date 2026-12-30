@@ -12,19 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 配置的读写。
- *
- * <p>现在<b>全部放文件</b>：
- * <pre>
- * config/chatpatches/translate.json   翻译
- * config/chatpatches/readAloud.json   朗读
- * </pre>
- *
- * <p>为什么不塞进 Chat Patches 自己的 {@code chatpatches.json}：它的配置系统只支持
- * 布尔/整数/字符串/字符串列表，<b>塞不下"对象列表"</b>（每个服务商有 6-7 个字段）。
- * 以后要进界面，用 YACL 的分组做，再搬过去。
- */
+/** Service settings live in 1-translate.json and 2-readaloud.json. Slots are scoped to each file. */
 public final class ConfigStore {
 
     /** 配置结构版本号：每次默认配置或字段结构变更时递增，旧版本配置将自动重建（保留 chatlogs 与用户术语表）。 */
@@ -38,8 +26,8 @@ public final class ConfigStore {
     /** 配置目录：config/chatpatches/ */
     private static Path dir;
 
-    private static TranslateConfig translate;
-    private static ReadAloudConfig readAloud;
+    private static volatile TranslateConfig translate;
+    private static volatile ReadAloudConfig readAloud;
     private static obro1961.chatpatches.chatlog.RecordConfig record;
     private static boolean versionChecked;
 
@@ -106,6 +94,7 @@ public final class ConfigStore {
         translate = load("1-translate.json", TranslateConfig.class, ConfigStore::defaultTranslate);
         // ★ 必须在 load 之后、任何 autoDetectLocal 之前：只有这里才知道
         //   "磁盘上原本有没有 enabled 这个键"（load 之后第一次 save 就会把它写上去）
+        ENABLED_DECIDED.clear();
         scanEnabledDecided("1-translate.json");
         migrateTranslate(translate);
         assignSlots(translate);   // ★ 分配稳定槽位号 + 把 activeProvider/outgoingProvider 从"名字"迁到槽位 ✓
@@ -697,6 +686,16 @@ public final class ConfigStore {
     public static void saveRecord() {
         save("5-record.json", record());
     }
+    /** Commit only on Save. Drafts are never observed by the chat or audio workers. */
+    public static void applySettings(TranslateConfig t, ReadAloudConfig r) {
+        translate = t;
+        readAloud = r;
+        for (ApiProvider p : t.providers) markEnabledDecided(p);
+        for (ApiProvider p : r.providers) markEnabledDecided(p);
+        saveTranslate();
+        saveReadAloud();
+    }
+
     /** 保存翻译配置。 */
     public static void saveTranslate() {
         save("1-translate.json", translate());
@@ -905,7 +904,7 @@ public final class ConfigStore {
     //   这里只记录"哪些 [文件, 槽位] 是有这个键的"，不改任何配置内容。
 
     /** 磁盘上明确写过 enabled 的条目，键 = "文件名#槽位"。 */
-    private static final java.util.Set<String> ENABLED_DECIDED = new java.util.HashSet<>();
+    private static final java.util.Set<String> ENABLED_DECIDED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private static String decidedKey(String file, ApiProvider p) {
         int slot = p == null ? 0 : p.slot;
@@ -921,8 +920,11 @@ public final class ConfigStore {
         if (p == null) {
             return false;
         }
-        return ENABLED_DECIDED.contains(decidedKey("1-translate.json", p))
-                || ENABLED_DECIDED.contains(decidedKey("2-readaloud.json", p));
+        return ENABLED_DECIDED.contains(decidedKey(providerFile(p), p));
+    }
+
+    private static String providerFile(ApiProvider p) {
+        return readAloud != null && readAloud.providers.contains(p) ? "2-readaloud.json" : "1-translate.json";
     }
 
     /** 标记为"已表态"，本次运行内不再自动改它的开关。 */
@@ -930,8 +932,7 @@ public final class ConfigStore {
         if (p == null) {
             return;
         }
-        ENABLED_DECIDED.add(decidedKey("1-translate.json", p));
-        ENABLED_DECIDED.add(decidedKey("2-readaloud.json", p));
+        ENABLED_DECIDED.add(decidedKey(providerFile(p), p));
     }
 
     /**
@@ -987,33 +988,7 @@ public final class ConfigStore {
         }
     }
 
-    /**
-     * <b>空密钥不落盘</b> —— 保住用户磁盘上已有的 {@code apiKey}。
-     *
-     * <p><b>为什么必须做</b>（2026-11-23 实测丢过一次真 key）：
-     * {@code apiKey} 是明文交给插件保存的，而界面里那个输入框绑的是内存字段
-     * （见 {@code ChatStudyYaclScreen} 的「在线翻译 → API Key」）。只要用户在界面
-     * 里<strong>碰过一次空白输入框并保存</strong>，或者某次迁移/saveTranslate
-     * 在字段为空时整文件重写，<b>磁盘上那把还能用的 key 就被 "" 覆盖，静默消失</b>，
-     * 而且日志一个字都不会报 —— 用户只会看到"密钥莫名其妙没了"。
-     * 实测现场：{@code 1-translate.json} 里「在线」的 35 位 key 在 11-01 前后
-     * 从 {@code sk-...} 变成空串，那天起翻译一路降级到免费源。
-     *
-     * <p><b>规则</b>（只对加密/凭据类字段、且<b>空值</b>生效）：
-     * <ul>
-     *   <li>磁盘上该槽位<b>有值</b>、内存里<b>是空</b> → <b>保留磁盘值</b>（不让空值把真 key 冲掉）</li>
-     *   <li>内存里有值 → 照常写入（含用户改 key）</li>
-     *   <li>磁盘上本来也空 → 写空（保持原样）</li>
-     * </ul>
-     *
-     * <p><b>代价（如实说）</b>：界面上<b>清不掉</b>已保存的 key —— 要清得直接编辑
-     * JSON 或换一个槽位。这是刻意的取舍：误删一次是"翻译静默失效、极难察觉"，
-     * 而清不掉只是"多一步手工"，前者严重得多。
-     *
-     * <p>只碰 {@code providers} 里对象的这两个字段；其它字段、其它文件一律不动。
-     *
-     * @return 可能被修补过的 JSON 文本；任何异常都返回原文（宁可写空也不能写坏文件）
-     */
+    /** Retain an existing credential only for the same slot and destination. A blank edit means keep. */
     private static String keepSecretOnDisk(String file, String text) {
         Path p = dir.resolve(file);
         if (!Files.isRegularFile(p)) {
@@ -1035,7 +1010,8 @@ public final class ConfigStore {
                 }
                 com.google.gson.JsonObject n = ne.getAsJsonObject();
                 com.google.gson.JsonObject o = matchSlot(oldList, n);
-                if (o == null) {
+                if (o == null || !str(o, "baseUrl").equals(str(n, "baseUrl"))
+                        || !str(o, "endpoint").equals(str(n, "endpoint"))) {
                     continue;
                 }
                 for (String key : KEEP_ON_DISK_KEYS) {
@@ -1076,7 +1052,8 @@ public final class ConfigStore {
         }
         if (!name.isEmpty()) {
             for (com.google.gson.JsonElement e : list) {
-                if (e.isJsonObject() && name.equals(str(e.getAsJsonObject(), "name"))) {
+                if (e.isJsonObject() && (slot <= 0 || slotOf(e.getAsJsonObject()) <= 0)
+                        && name.equals(str(e.getAsJsonObject(), "name"))) {
                     return e.getAsJsonObject();
                 }
             }
@@ -1188,7 +1165,7 @@ public final class ConfigStore {
     }
 
     /** 首次运行时写出的默认朗读配置：在线朗读 → 本地朗读 → GPT-SoVITS → Kokoro → Piper → 系统语音（兜底）。 */
-    private static ReadAloudConfig defaultReadAloud() {
+    public static ReadAloudConfig defaultReadAloud() {
         ReadAloudConfig cfg = new ReadAloudConfig();
 
         // 1. 在线朗读（OpenAI 兼容，默认留空且关闭）

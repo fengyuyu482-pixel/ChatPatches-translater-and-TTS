@@ -117,8 +117,9 @@ public final class TranslationManager {
                 continue;
             }
             String id = p.name != null && !p.name.isBlank() ? p.name : "#" + p.slot;
-            Long cu = CIRCUIT_UNTIL.get(id);
-            Long cd = COOLDOWN_UNTIL.get(id);
+            String slot = String.valueOf(p.slot);
+            Long cu = CIRCUIT_UNTIL.get(slot);
+            Long cd = COOLDOWN_UNTIL.get(slot);
             if (cu != null && cu > now) {
                 parts.add(id + ": 熔断(" + ((cu - now + 999) / 1000) + "s)");
             } else if (cd != null && cd > now) {

@@ -27,11 +27,6 @@ versionRange = "[20.2.84,)" # First version to bundle MixinExtras
 type = "required"
 
 [[dependencies."${mod_id}"]]
-modId = "yet_another_config_lib_v3"
-type = "required"
-#side = "CLIENT" # TODO if i leave it out will it crash??
-
-[[dependencies."${mod_id}"]]
 modId = "modmenu"
 type = "optional"
 #versionRange = "[10.0.0,)"

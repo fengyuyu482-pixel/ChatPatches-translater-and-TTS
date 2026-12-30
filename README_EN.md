@@ -106,5 +106,5 @@ Free translation sources are **enabled out of the box** — no API key needed. F
 
 1. **[Fabric Loader](https://fabricmc.net/use/)** ≥ `0.19.0`
 2. **[Fabric API](https://modrinth.com/mod/fabric-api)**
-3. **[Yet Another Config Lib (YACL)](https://modrinth.com/mod/yacl)** v3
+
 *(Optional: [Mod Menu](https://modrinth.com/mod/modmenu))*
