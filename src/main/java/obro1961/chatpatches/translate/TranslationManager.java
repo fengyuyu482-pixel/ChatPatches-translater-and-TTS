@@ -8,7 +8,6 @@ import obro1961.chatpatches.translate.ConfigStore;
 import obro1961.chatpatches.translate.ApiProvider;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +27,7 @@ public final class TranslationManager {
     /** 最近一次自检结果，留给将来的文本框/悬浮面板复用。 */
     private static volatile Map<String, ProbeResult> lastCheck = new LinkedHashMap<>();
 
-    private static String active = "deepseek";
+    private static volatile String active = "";
 
     /** 源 id → 冷却到什么时候（毫秒时间戳）。撞 429 才写。 */
     private static final java.util.Map<String, Long> COOLDOWN_UNTIL = new java.util.concurrent.ConcurrentHashMap<>();
@@ -116,7 +115,7 @@ public final class TranslationManager {
             if (p == null || !p.enabled || !p.canTranslate()) {
                 continue;
             }
-            String id = p.name != null && !p.name.isBlank() ? p.name : "#" + p.slot;
+            String id = displayName(p) + " #" + p.slot;
             String slot = String.valueOf(p.slot);
             Long cu = CIRCUIT_UNTIL.get(slot);
             Long cd = COOLDOWN_UNTIL.get(slot);
@@ -189,42 +188,21 @@ public final class TranslationManager {
     public static synchronized void rebuild() {
         Map<String, TranslateProvider> providers = new LinkedHashMap<>();
         TranslateConfig cfg = ConfigStore.translate();
-        if (cfg.providers != null) {
-            for (ApiProvider pc : cfg.providers) {
-                // ★★ 2026-11-01 重构：**身份从"名字"改成"槽位号"** —— 行为不变，只换标识 ✓
-                //
-                //   以前这里判 `pc.name.isBlank() → continue` ✗ ——
-                //   于是"用户填了免费槽位但名字留空"会被静默跳过（填了不生效、还不报错）✗
-                //   现在只看 slot ✓（加载时由 ConfigStore.assignSlots 补齐 ✓ 不会漏 ✓）
-                if (pc == null || pc.slot <= 0) {
-                    continue;
-                }
-                // 关掉的不参与；本地引擎（type=local）不需要 baseUrl；其余必须填地址
-                if (!pc.enabled) {
-                    continue;
-                }
-                // 免费 API 总开关：关掉后 bilibili / mymemory / 免费槽 一律不参与
-                // ★ 判据仍看"名字/标题" ✓ —— 槽位号是数字，没法从里面看出是不是免费源 ✓（行为不变）
-                if (!cfg.freeApiEnabled) {
-                    if (looksFree(pc)) {
-                        continue;
-                    }
-                }
-                boolean local = "local".equals(pc.type);
-                boolean hasBase = pc.baseUrl != null && !pc.baseUrl.isBlank();
-                if (!local && !pc.isGetType() && !hasBase) {
-                    continue; // 空着就跳过，自动轮到下一个
-                }
-                // 有 endpoint 就是 GET 型，否则当 POST 型
-                // ★ 槽位号当 key（身份 ✓）；provider 的 id 传【显示名】✓ —— 日志里还是"在线/本地"这种人话 ✓
-                String key = String.valueOf(pc.slot);
-                String display = displayName(pc);
-                boolean isEdge = LanguageSupport.isEdge(pc);
-                providers.put(key, isEdge
-                        ? new EdgeTranslateProvider(display, pc)
-                        : (pc.isGetType()
-                                ? new SimpleGetProvider(display, pc)
-                                : new OpenAiCompatibleProvider(display, pc)));
+        for (ApiProvider p : TranslationRoute.ordered(cfg, false)) {
+            if (!p.isGetType() && (p.baseUrl == null || p.baseUrl.isBlank())) continue;
+            String title = displayName(p);
+            TranslateProvider transport = LanguageSupport.isEdge(p) ? new EdgeTranslateProvider(title, p)
+                    : p.isGetType() ? new SimpleGetProvider(title, p) : new OpenAiCompatibleProvider(title, p);
+            providers.put(Integer.toString(p.slot), transport);
+        }
+        // Replacing a model or its credentials must not inherit an unrelated slot failure.
+        for (var item : PROVIDERS.entrySet()) {
+            String key = item.getKey();
+            var next = providers.get(key);
+            if (next == null || item.getValue() instanceof OpenAiCompatibleProvider old
+                    && (!(next instanceof OpenAiCompatibleProvider updated) || !old.sameEndpoint(updated))) {
+                clearRateLimit(key);
+                clearCircuit(key);
             }
         }
         PROVIDERS = java.util.Collections.unmodifiableMap(providers);
@@ -250,8 +228,8 @@ public final class TranslationManager {
     }
 
     public static void setActive(String id) {
-        active = id;
         ConfigStore.translate().activeProvider = id;
+        rebuild();
         ConfigStore.saveTranslate();
     }
 
@@ -406,8 +384,9 @@ public final class TranslationManager {
         // ★★ 错峰对冲：串行启动、并行等待、先到先得。
         //   正常情况（bili ~1.3s）只发一个请求；3s 没回才让下一个起跑，
         //   启动下一个时【不取消】上一个；谁先返回合格译文谁赢，赢后才取消其余。
-        final String winningRaw = hedgedTranslate(order(), (id, budget) -> {
-            TranslateProvider p = PROVIDERS.get(id);
+        var snapshot = PROVIDERS;
+        final String winningRaw = hedgedTranslate(snapshot, false, (id, budget) -> {
+            TranslateProvider p = snapshot.get(id);
             if (p == null) return null;
             String raw = p.translate(sendText, promptSourceLanguage(cfg.sourceLanguage),
                     cfg.targetLanguage, context, gm.hints(), null, budget);
@@ -427,7 +406,7 @@ public final class TranslationManager {
             return verified == null ? null : raw;
         }, promptSourceLanguage(cfg.sourceLanguage), cfg.targetLanguage, "入站");
         // Only the winner may publish its result, including when a cancelled service responds late.
-        l1Put(cacheKey, winningRaw);
+        if (PROVIDERS == snapshot) l1Put(cacheKey, winningRaw);
         return TextProtector.restore(winningRaw, masked.tokens());
     }
 
@@ -638,8 +617,9 @@ public final class TranslationManager {
         final String originalText = text;
 
         // ★★ 出站同样错峰对冲：串行启动、3s 阶梯、12s 硬上限、先到先得。
-        return hedgedTranslate(outgoingOrder(), (id, budget) -> {
-            TranslateProvider p = PROVIDERS.get(id);
+        var snapshot = PROVIDERS;
+        return hedgedTranslate(snapshot, true, (id, budget) -> {
+            TranslateProvider p = snapshot.get(id);
             if (p == null) return null;
             String raw = p.translate(sendText, outgoingSource(), targetLanguage, List.of(), hints,
                     outgoingStyle(), budget);
@@ -665,63 +645,6 @@ public final class TranslationManager {
         }, outgoingSource(), targetLanguage, "出站");
     }
 
-    /**
-     * 出站的尝试顺序：{@code outgoingProvider} 置顶，其余按原顺序接上。
-     *
-     * <p>出站快慢直接影响体验（要等译文回来才发得出去），所以单独给一档配置。
-     * 实测大模型 3.9~23.9 秒，mymemory 0.43~0.7 秒。
-     */
-    private static List<String> outgoingOrder() {
-        List<String> order = new ArrayList<>();
-        String preferred = ConfigStore.translate().outgoingProvider;
-        // 免费源不再置顶：免费链统一放在最后兜底（用户要求「免费 API 单独一条链」）。
-        if (preferred != null && !preferred.isBlank() && PROVIDERS.containsKey(preferred)
-                && !isFreeId(preferred)) {
-            order.add(preferred);
-        }
-        for (String id : primaryOrder()) {
-            if (!order.contains(id)) {
-                order.add(id);
-            }
-        }
-        for (String id : freeOrder()) {
-            if (!order.contains(id)) {
-                order.add(id);
-            }
-        }
-        return order;
-    }
-
-    /**
-     * 当前源置顶，其余按原顺序接在后面。
-     */
-    /**
-     * 按引用从配置里找服务商（找不到返回 null）。
-     *
-     * <p>★ 2026-11-01：{@code id} 现在是<b>槽位号</b>("3") ✗ —— 只按名字找会全返回 null ✗，
-     * 于是翻译链里"语言能力过滤"那一关会把<b>所有源</b>都跳过 ✗。
-     * 现在<b>先当槽位号</b> ✓，再退回名字 ✓（老调用不出错 ✓）
-     */
-    private static ApiProvider findProvider(TranslateConfig cfg, String ref) {
-        if (cfg == null || cfg.providers == null || ref == null) {
-            return null;
-        }
-        String key = ref.trim();
-        if (key.matches("\\d+")) {
-            int slot = Integer.parseInt(key);
-            for (ApiProvider p : cfg.providers) {
-                if (p != null && p.slot == slot) {
-                    return p;
-                }
-            }
-        }
-        for (ApiProvider p : cfg.providers) {
-            if (p != null && key.equals(p.name)) {
-                return p;
-            }
-        }
-        return null;
-    }
     /** 一次对冲尝试的结果。 */
     private record Attempt(String id, String value, long took, String error) {
     }
@@ -731,26 +654,13 @@ public final class TranslationManager {
         String call(String id, long timeoutMs) throws Exception;
     }
 
-    /**
-     * <b>错峰对冲执行器：串行启动、并行等待、先到先得。</b>
-     *
-     * <p>时间轴（阶梯 3s、硬上限 12s）：
-     * <pre>
-     * 0s   启动第 1 个
-     * 3s   还没回 → 启动第 2 个（第 1 个继续跑，不取消）
-     * 6s   还没回 → 启动第 3 个
-     * 3.6s 第 1 个回，合格 → 挂它，取消 2/3
-     * </pre>
-     *
-     * <p>失败/空/校验不过会<b>立即</b>触发下一个（不用等 3s）；正常情况（bili 1.3s）
-     * 只会发一个请求，不会因为对冲把日常请求量翻倍。
-     */
-    private static String hedgedTranslate(List<String> ids, HedgeCall call,
+    /** Each message uses one snapshot. Only free fallbacks may overlap. */
+    private static String hedgedTranslate(Map<String, TranslateProvider> snapshot, boolean outgoing, HedgeCall call,
                                           String sourceLanguage, String targetLanguage, String tag) {
-        if (ids == null || ids.isEmpty()) {
-            return null;
-        }
         TranslateConfig cfg = ConfigStore.translate();
+        List<String> ids = TranslationRoute.ordered(cfg, outgoing).stream()
+                .map(p -> Integer.toString(p.slot)).filter(snapshot::containsKey).toList();
+        if (ids.isEmpty()) return null;
         long staggerMs = Math.max(200L, cfg.hedgeStaggerMs > 0 ? cfg.hedgeStaggerMs : HEDGE_STAGGER_MS);
         long hardMs = Math.max(1000L, cfg.hedgeHardMs > 0 ? cfg.hedgeHardMs : HEDGE_HARD_MS);
         int maxInflight = Math.max(1, Math.min(8, cfg.hedgeMaxInflight > 0 ? cfg.hedgeMaxInflight : HEDGE_MAX_INFLIGHT));
@@ -760,13 +670,17 @@ public final class TranslationManager {
         int next = 0;
         int inFlight = 0;
         long lastLaunch = 0L;
+        boolean parallelFree = false;
         while (true) {
             long now = System.currentTimeMillis();
-            if (now >= hardDeadline) {
+            if (now >= hardDeadline || PROVIDERS != snapshot) {
                 break;
             }
             // 启动：空转时立刻；有在飞时等满 staggerMs 阶梯；单条最多 maxInflight 个在飞
+            // A slow subscription must not silently trigger another paid request.
+            // Only free fallbacks may race one another.
             while (next < ids.size() && inFlight < maxInflight) {
+                if (inFlight > 0 && !parallelFree) break;
                 if (inFlight > 0 && now - lastLaunch < staggerMs) {
                     break;
                 }
@@ -776,6 +690,7 @@ public final class TranslationManager {
                     LOGGER.info("[chatpatch] {} 跳过 {}：{}", tag, id, skip);
                     continue;
                 }
+                parallelFree = looksFree(ConfigStore.find(id));
                 final long budget = Math.min(Math.max(1000L, cfg.timeoutMs), hardDeadline - now);
                 futures.add(cs.submit(() -> {
                     long t0 = System.currentTimeMillis();
@@ -790,6 +705,7 @@ public final class TranslationManager {
                         if (Thread.currentThread().isInterrupted() || ex instanceof java.util.concurrent.CancellationException) {
                             return new Attempt(id, null, System.currentTimeMillis() - t0, "cancelled");
                         }
+                        if (PROVIDERS != snapshot) return new Attempt(id, null, 0, "reconfigured");
                         if (isRateLimited(ex)) {
                             markRateLimited(id, ConfigStore.translate());
                         } else {
@@ -809,7 +725,7 @@ public final class TranslationManager {
                 continue;
             }
             long wait = hardDeadline - now;
-            if (next < ids.size() && inFlight < maxInflight) wait = Math.min(wait, lastLaunch + staggerMs - now);
+            if (parallelFree && next < ids.size() && inFlight < maxInflight) wait = Math.min(wait, lastLaunch + staggerMs - now);
             if (wait <= 0) {
                 wait = 1;
             }
@@ -830,6 +746,7 @@ public final class TranslationManager {
             } catch (Exception e) {
                 continue;
             }
+            if (PROVIDERS != snapshot) break;
             if (a != null && a.value() != null) {
                 LOGGER.info("[chatpatch] {} 翻译成功 {} ({}ms)", tag, a.id(), a.took());
                 clearRateLimit(a.id());
@@ -884,153 +801,8 @@ public final class TranslationManager {
         return null;
     }
 
-    /**
-     * <b>完整链 = 主链 + 免费兜底链。</b>
-     *
-     * <p>主链：{@code activeProvider}（仅当它不是免费源）+ 其余非免费源，按 rank 排。
-     * 免费链：固定 <b>免费槽 1（自定义）→ bili → mymemory</b>，不参与 rank 排序。
-     * 空着/未启用的免费槽不会进 {@link #PROVIDERS}，自然不算入链条。
-     */
-    private static List<String> order() {
-        List<String> out = new ArrayList<>(primaryOrder());
-        for (String id : freeOrder()) {
-            if (!out.contains(id)) {
-                out.add(id);
-            }
-        }
-        return out;
-    }
-
-    /** 主链：在线 / 本地 / 混元等非免费源。 */
-    private static List<String> primaryOrder() {
-        List<String> out = new ArrayList<>();
-        if (active != null && !active.isBlank() && PROVIDERS.containsKey(active) && !isFreeId(active)) {
-            out.add(active);
-        }
-        List<String> rest = new ArrayList<>();
-        for (String id : PROVIDERS.keySet()) {
-            if (!isFreeId(id)) {
-                rest.add(id);
-            }
-        }
-        rest.sort(Comparator.comparingInt(TranslationManager::rank));
-        for (String id : rest) {
-            if (!out.contains(id)) {
-                out.add(id);
-            }
-        }
-        return out;
-    }
-
-    /**
-     * 免费兜底链：<b>1 → 2 → 3</b>。
-     *
-     * <p>1 = 自定义免费槽（名字/标题含「免费槽位」），2 = bili，3 = mymemory；
-     * 同一档有多条时按槽位号排。空槽、disabled、没填地址的不会进 {@link #PROVIDERS}，
-     * 所以「API 1 空着」时这条链实际就是 bili → mymemory。
-     */
-    private static List<String> freeOrder() {
-        List<ApiProvider> free = new ArrayList<>();
-        for (String id : PROVIDERS.keySet()) {
-            ApiProvider ap = ConfigStore.find(id);
-            if (ap != null && looksFree(ap)) {
-                free.add(ap);
-            }
-        }
-        free.sort(Comparator.comparingInt(TranslationManager::freeRank)
-                .thenComparingInt(ap -> ap.slot));
-        List<String> out = new ArrayList<>();
-        for (ApiProvider ap : free) {
-            String key = String.valueOf(ap.slot);
-            if (PROVIDERS.containsKey(key) && !out.contains(key)) {
-                out.add(key);
-            }
-        }
-        return out;
-    }
-
-    /** 免费链内的固定档位：自定义槽 1 / bili 2 / google 3 / edge 4 / mymemory 5。 */
-    private static int freeRank(ApiProvider p) {
-        String s = (nz(p.title) + " " + nz(p.name)).toLowerCase(java.util.Locale.ROOT);
-        if (s.contains("bili") || nz(p.baseUrl).contains("index-translate")) {
-            return 2;
-        }
-        if (s.contains("google") || nz(p.endpoint).contains("googleapis")) {
-            return 3;
-        }
-        if (s.contains("edge") || nz(p.baseUrl).contains("edge.cognitive")) {
-            return 4;
-        }
-        if (s.contains("mymemory")) {
-            return 5;
-        }
-        return 1;
-    }
-
-    /** 这条 id 是不是免费链成员。 */
-    private static boolean isFreeId(String id) {
-        ApiProvider ap = ConfigStore.find(id);
-        return ap != null && looksFree(ap);
-    }
-
-    /**
-     * 自动降级顺序的权重：在线 0，本地 1，免费 2，其它 3。
-     *
-     * <p>★ 2026-11-01：参数从"名字"改成"槽位号"了 ✗ —— 所以这里要先<b>查出那一条 provider</b>，
-     * 再用它的 {@code title/name} 判权重 ✓。<b>权重规则一个字没改</b> ✓（行为不变 ✓）
-     */
-    private static int rank(String id) {
-        TranslateProvider p = PROVIDERS.get(id);
-        String s = "";
-        if (p != null) {
-            ApiProvider cfg = providerCfg(p);
-            if (cfg != null) {
-                s = (nz(cfg.title) + " " + nz(cfg.name)).toLowerCase(java.util.Locale.ROOT);
-            }
-        }
-        if (s.isBlank()) {
-            s = nz(id).toLowerCase(java.util.Locale.ROOT);   // 兜底：万一是老的名字 key ✓
-        }
-        if (s.contains("在线") || s.contains("online") || s.contains("deepseek") || s.contains("openai")) {
-            return 0;
-        }
-        if (s.contains("本地") || s.contains("local")) {
-            return 1;
-        }
-        if (s.contains("混元") || s.contains("hunyuan") || s.contains("hy-mt")) {
-            return 2;
-        }
-        if (s.contains("bili") || s.contains("mymemory") || s.contains("google") || s.contains("edge") || s.contains("免费")) {
-            return 3;
-        }
-        return 4;
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s;
-    }
-
-    /** 取一条 provider 背后的配置（各实现都把 cfg 存在字段里 ✓）。 */
-    private static ApiProvider providerCfg(TranslateProvider p) {
-        if (p instanceof OpenAiCompatibleProvider) {
-            return ((OpenAiCompatibleProvider) p).cfg;
-        }
-        if (p instanceof SimpleGetProvider) {
-            return ((SimpleGetProvider) p).cfg;
-        }
-        if (p instanceof EdgeTranslateProvider) {
-            return ((EdgeTranslateProvider) p).cfg;
-        }
-        return null;
-    }
-
-    /** 这条源是不是"免费源"（bili / mymemory / google / edge / 免费槽位…）—— 免费 API 总开关用它 ✓。 */
-    public static boolean looksFree(ApiProvider pc) {
-        if (pc == null) {
-            return false;
-        }
-        String nm = (nz(pc.title) + " " + nz(pc.name)).toLowerCase(java.util.Locale.ROOT);
-        return nm.contains("bili") || nm.contains("mymemory") || nm.contains("google") || nm.contains("edge") || nm.contains("免费");
+    public static boolean looksFree(ApiProvider p) {
+        return p != null && TranslationRoute.of(p).free;
     }
 
     /**

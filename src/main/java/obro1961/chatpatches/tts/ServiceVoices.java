@@ -77,7 +77,8 @@ public final class ServiceVoices {
 
     private static List<String> listFromHealth(String baseUrl, String lang, String provider) {
         List<String> out = new ArrayList<>();
-        if (baseUrl == null || baseUrl.isBlank()) {
+        if (baseUrl == null || baseUrl.isBlank() || ("openai_tts".equals(provider)
+                && !obro1961.chatpatches.translate.ApiEndpoint.local(baseUrl))) {
             return out;
         }
         String base = baseUrl.trim();

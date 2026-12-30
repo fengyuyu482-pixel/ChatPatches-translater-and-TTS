@@ -17,7 +17,7 @@ import static obro1961.chatpatches.gui.SettingsDraft.blank;
 public final class StudySettingsScreen extends Screen {
     private static final int BG=0xFF131C29, PANEL=0xFF1D2A3B, LINE=0xFF31435A, HOVER=0xFF344C63,
             TEXT=0xFFF0F5FC, DIM=0xFFADBED1, MINT=0xFF78E4C2, INK=0xFF10282A, BLUE=0xFFA6CCFF, WARN=0xFFFFC47A;
-    private enum Page { TRANSLATE, READ, SERVICES, CHAT, RULES, GLOSSARY, AUDIO, HISTORY, SEARCH, LOOK, MENU, POSITION, PROVIDER, HEALTH, LANGUAGE }
+    private enum Page { TRANSLATE, READ, SERVICES, CHAT, RULES, GLOSSARY, AUDIO, HISTORY, SEARCH, LOOK, MENU, POSITION, PROVIDER, HEALTH, LANGUAGE, OPTIONS, MODELS, THINKING, AUTH }
     private static final String[] TABS={"tab.translate","tab.tts","s.services","s.chat"};
     private final Screen parent;
     private final SettingsDraft d = new SettingsDraft();
@@ -25,6 +25,8 @@ public final class StudySettingsScreen extends Screen {
     private int tab, left, top, w, h, x, y, span, step, first, capacity, returnRow;
     private ApiProvider editing;
     private boolean voices;
+    private int modelRequest;
+    private ModelCatalog.Result catalog;
     private String warning="";
     private String query="", languageTitle="", initialCode="";
     private boolean allowAuto, centerChoice, refreshSearch;
@@ -54,6 +56,9 @@ public final class StudySettingsScreen extends Screen {
         rebuildWidgets();
     }
     private void back() {
+        if(page==Page.MODELS){ modelRequest++; go(Page.PROVIDER); return; }
+        if(page==Page.THINKING || page==Page.AUTH){go(Page.OPTIONS);return;}
+        if(page==Page.OPTIONS){go(Page.PROVIDER);return;}
         if(page==Page.HEALTH){go(Page.RULES);return;}
         page=Page.values()[tab]; first=returnRow; warning=""; rebuildWidgets();
     }
@@ -68,12 +73,25 @@ public final class StudySettingsScreen extends Screen {
         } else minecraft.setScreen(parent);
     }
     private void save() {
-        for (var group : List.of(d.translations,d.voices)) for (var p : group) if (d.needsNewKey(p)) {
-            editing=p; voices=group==d.voices; tab=2; go(Page.PROVIDER); warning=tr("s.replaceKey"); return;
+        for (var group : List.of(d.translations,d.voices)) for (var p : group) {
+            boolean speech = group == d.voices;
+            boolean online = speech ? p.subscription || "在线朗读".equals(p.name) : TranslationRoute.of(p) == TranslationRoute.ONLINE;
+            String error = d.needsNewKey(p) ? "s.replaceKey" : null;
+            if (error == null && online && p.enabled && d.touched(p)) {
+                if (!ApiEndpoint.valid(p.baseUrl)) error = "s.badUrl";
+                else if (blank(speech ? p.ttsModel : p.model)) error = "s.noModelName";
+                else if (!ready(p,speech)) error = "s.noKey";
+            }
+            if (error != null) {
+                editing=p; voices=speech; tab=2; go(Page.PROVIDER); warning=tr(error); return;
+            }
         }
         try { new java.text.SimpleDateFormat(d.display.timeDate); }
         catch(IllegalArgumentException ex) {tab=3;go(Page.LOOK);warning=tr("s.badTime");return;}
-        if (d.dirty) d.save();
+        if (d.dirty) {
+            try { d.save(); }
+            catch (java.io.UncheckedIOException ex) { go(Page.TRANSLATE); warning=tr("s.writeFail"); return; }
+        }
         minecraft.setScreen(parent);
     }
     private String fit(String s,int max) {
@@ -227,8 +245,8 @@ public final class StudySettingsScreen extends Screen {
     private void direction(boolean incoming) {
         var t=d.t;
         String tag=incoming?"s.in":"s.out";
-        rows.add(ry->toggle(x,ry,span,step-2,tag,()->incoming?t.autoEnabled:t.translateOutgoing,
-                v->{if(incoming)t.autoEnabled=v;else t.translateOutgoing=v;},incoming?"s.inHelp":"s.outHelp"));
+        rows.add(ry->toggle(x,ry,span,step-2,tag,()->incoming?t.autoEnabled&&!t.translateOnClick:t.translateOutgoing,
+                v->{if(incoming){t.autoEnabled=v;t.translateOnClick=false;}else t.translateOutgoing=v;},incoming?"s.inHelp":"s.outHelp"));
         rows.add(ry->{
             int half=(span-24)/2;
             language(x,ry,half,incoming?"inSource":"outSource",incoming?t.sourceLanguage:t.outgoingSourceLanguage,incoming,
@@ -297,14 +315,14 @@ public final class StudySettingsScreen extends Screen {
     @Override public void tick() {
         if(refreshSearch){
             refreshSearch=false;
-            if(page==Page.LANGUAGE){
+            if(page==Page.LANGUAGE || page==Page.MODELS){
                 caret=search.getCursorPosition();first=0;rebuildWidgets();
                 setFocused(search);search.moveCursorTo(Math.min(caret,query.length()),false);
             }
         }
     }
     @Override protected void setInitialFocus(){
-        if(page==Page.LANGUAGE && search!=null)setInitialFocus(search);else super.setInitialFocus();
+        if((page==Page.LANGUAGE || page==Page.MODELS) && search!=null)setInitialFocus(search);else super.setInitialFocus();
     }
     private void content() {
         var t=d.t;var r=d.r;var c=d.display;var history=d.history;
@@ -359,8 +377,35 @@ public final class StudySettingsScreen extends Screen {
                 number("cacheSize",()->r.cacheSize,v->r.cacheSize=v,0,256,8,"");
             }
             case SERVICES -> {
+                link("s.add", voices?"OpenAI Audio":"Chat Completions", () -> {
+                    editing = d.addSubscription(voices);
+                    go(Page.PROVIDER);
+                });
+                var services = voices ? d.voices : d.translations;
+                for (ApiProvider p : services) if (subscription(p)) service(p);
                 if(!voices)toggle("enableFreeApi",()->t.freeApiEnabled,v->t.freeApiEnabled=v);
-                for(ApiProvider p:voices?d.voices:d.translations) service(p);
+                for (ApiProvider p : services) if (!subscription(p)) service(p);
+            }
+            case MODELS -> modelRows();
+            case OPTIONS -> subscriptionOptions(editing);
+            case AUTH -> {
+                link("=Authorization", "Bearer", () -> auth("", null, null));
+                link("=api-key", "Azure", () -> auth("api-key", "", null));
+                link("=x-api-key", null, () -> auth("x-api-key", "", null));
+                link("s.noAuth", null, () -> auth("", null, "none"));
+                note(tr("s.authHelp"), DIM);
+            }
+            case THINKING -> {
+                for (ThinkingMode mode : ThinkingMode.values()) {
+                    if (mode == ThinkingMode.CUSTOM && !ThinkingMode.hasCustom(editing)) continue;
+                    link(thinkingLabel(mode), mode == ThinkingMode.of(editing) ? tr("s.selected") : null, () -> {
+                        d.touch(editing);
+                        editing.thinkingMode = mode;
+                        back();
+                    });
+                }
+                note(tr("s.autoHelp"), DIM);
+                note(tr("s.modeHelp"), DIM);
             }
             case PROVIDER -> providerFields(editing);
             case LANGUAGE -> languageRows();
@@ -406,7 +451,16 @@ public final class StudySettingsScreen extends Screen {
             }
         }
     }
+    private boolean subscription(ApiProvider p) {
+        return voices ? p.subscription || "在线朗读".equals(p.name) : TranslationRoute.of(p) == TranslationRoute.ONLINE;
+    }
+
     private String providerName(ApiProvider p) {
+        if (subscription(p)) {
+            if (!blank(p.title) && !p.title.equals(p.name) && !p.title.equals("在线朗读（OpenAI 兼容）")) return p.title;
+            if (p.subscription || blank(p.name)) return tr("s.subscription");
+            if ("deepseek".equalsIgnoreCase(p.name)) return tr("group.online");
+        }
         if (!blank(p.title) && TranslationManager.looksFree(p) && !p.title.startsWith("免费") && !p.title.equals(p.name)) return p.title;
         return switch(nz(p.name)) {
             case "bili","bilibili" -> "Bilibili";
@@ -425,7 +479,7 @@ public final class StudySettingsScreen extends Screen {
     }
     private void service(ApiProvider p) {
         boolean speech=voices;
-        String name=providerName(p);
+        String name=providerName(p) + (subscription(p) && p.slot > 0 ? "  #" + p.slot : "");
         rows.add(ry->{
             int bh=step-2;
             var b=button(x,ry,span,bh,Component.literal(name),()->{editing=p;go(Page.PROVIDER);},(g,hover)->{
@@ -439,7 +493,7 @@ public final class StudySettingsScreen extends Screen {
                 text(g,tr(status),x+span-24-sw,ty,sw,color);
                 text(g,">",x+span-13,ty,10,DIM);
             });
-            tip(b,Component.literal(name+"   #"+(p.slot>0?p.slot:"-")));
+            tip(b,Component.literal(subscription(p) ? name + "  " + nz(speech ? p.ttsModel : p.model) : name+"   #"+(p.slot>0?p.slot:"-")));
         });
     }
     private static boolean ready(ApiProvider p,boolean speech) {
@@ -447,7 +501,113 @@ public final class StudySettingsScreen extends Screen {
         if(LanguageSupport.isEdge(p))return !blank(p.baseUrl);
         return p.isGetType()?p.endpoint.contains("{text}"):OpenAiCompatibleProvider.readiness(p)==null;
     }
+    private void auth(String header, String prefix, String mode) {
+        d.touch(editing);
+        editing.authHeader = header;
+        editing.authPrefix = prefix;
+        editing.authMode = mode;
+        back();
+    }
+
+    private static String thinkingLabel(ThinkingMode mode) {
+        return switch (mode) {
+            case DEFAULT -> "s.defaultThink";
+            case AUTO -> "s.autoThink";
+            case DISABLED -> "s.disableThinking";
+            case ENABLE_THINKING_FALSE -> "s.falseThinking";
+            case EFFORT_NONE -> "s.noEffort";
+            case CUSTOM -> "s.custom";
+        };
+    }
+
+    private void prefer(String key, ApiProvider p, Supplier<String> current, Consumer<String> set) {
+        toggle(key, () -> p.slot > 0 && Integer.toString(p.slot).equals(current.get()), selected -> {
+            d.touch(p);
+            set.accept(selected ? Integer.toString(p.slot) : "");
+        });
+    }
+
+    private void subscriptionOptions(ApiProvider p) {
+        if (voices) {
+            prefer("s.preferVoice", p, () -> d.r.activeProvider, v -> d.r.activeProvider = v);
+            field("voice", extra(p,"voice_name"), v -> extra(p,"voice_name",v), blank(p.voice) ? tr("val.auto") : p.voice, false);
+        }
+        else {
+            prefer("s.preferIn", p, () -> d.t.activeProvider, v -> d.t.activeProvider = v);
+            prefer("s.preferOut", p, () -> d.t.outgoingProvider, v -> d.t.outgoingProvider = v);
+            link("s.thinking", tr(thinkingLabel(ThinkingMode.of(p))), () -> go(Page.THINKING));
+        }
+        String header = "none".equals(p.authMode) ? tr("s.noAuth") : blank(p.authHeader) ? "Bearer" : p.authHeader;
+        link("s.auth", header, () -> go(Page.AUTH));
+        if (p.subscription) link("s.remove", null, () -> minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            if (ok) {
+                d.removeSubscription(p, voices);
+                page = Page.SERVICES;
+                first = 0;
+            }
+            minecraft.setScreen(this);
+        }, label("s.removeConfirm"), Component.literal(providerName(p)), label("s.remove"), label("s.cancel"))));
+        note(tr("s.preferHelp"), DIM);
+        note(tr("s.keyHelp"), WARN);
+    }
+
+    private void loadModels(ApiProvider p) {
+        if (d.needsNewKey(p)) { warning=tr("s.replaceKey"); return; }
+        if (!ApiEndpoint.valid(p.baseUrl)) { warning=tr("s.badUrl"); return; }
+        if (blank(p.apiKey) && !"none".equals(p.authMode) && !ApiEndpoint.local(p.baseUrl)) {
+            warning=tr("s.noKey"); return;
+        }
+        int request = ++modelRequest;
+        var snapshot = SettingsDraft.copy(p, ApiProvider.class);
+        boolean speech = voices;
+        catalog = null;
+        query = "";
+        go(Page.MODELS);
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> ModelCatalog.fetch(snapshot, speech))
+                .thenAccept(result -> minecraft.execute(() -> {
+                    if (minecraft.screen != this || page != Page.MODELS || request != modelRequest) return;
+                    catalog = result;
+                    rebuildWidgets();
+                }));
+    }
+
+    private void modelRows() {
+        if (catalog == null) { note(tr("s.loading"), DIM); return; }
+        if (catalog.error() != null) {
+            note(tr("s.unlisted") + "   " + catalog.error(), WARN);
+            link("s.retry", null, () -> loadModels(editing));
+            return;
+        }
+        String current = voices ? editing.ttsModel : editing.model;
+        String needle = query.strip().toLowerCase(java.util.Locale.ROOT);
+        for (String id : catalog.models()) {
+            if (!id.toLowerCase(java.util.Locale.ROOT).contains(needle)) continue;
+            link("=" + id, id.equals(current) ? tr("s.selected") : null, () -> {
+                d.touch(editing);
+                if (voices) editing.ttsModel = id; else editing.model = id;
+                back();
+            });
+        }
+        if (rows.isEmpty()) note(tr("s.noModel"), DIM);
+    }
+
+    private void subscriptionFields(ApiProvider p) {
+        toggle("s.use", () -> p.enabled, enabled -> { d.touch(p); p.enabled = enabled; });
+        field("s.title", p.title, v -> { d.touch(p); p.title = v; }, tr("s.subscription"), false);
+        field("url", p.baseUrl, v -> d.address(p, false, v.trim()), "https://.../v1", false);
+        if (!"none".equals(p.authMode) || !blank(p.apiKey)) {
+            field("apiKey", d.changedKey(p) ? p.apiKey : "", v -> d.key(p, v), tr(blank(p.apiKey) ? "s.paste" : "s.saved"), true);
+        }
+        field("model", voices ? p.ttsModel : p.model, v -> {
+            d.touch(p);
+            if (voices) p.ttsModel = v.trim(); else p.model = v.trim();
+        }, tr("s.modelHint"), false);
+        link("s.loadModels", "GET /models", () -> loadModels(p));
+        link("s.options", tr(voices ? "s.voiceHint" : "s.optionsHint"), () -> go(Page.OPTIONS));
+    }
+
     private void providerFields(ApiProvider p) {
+        if (subscription(p)) { subscriptionFields(p); return; }
         boolean sys=voices&&EngineCaps.providerKey(p).equals("system");
         boolean ref=voices&&EngineCaps.providerKey(p).equals("sovits");
         boolean get=!voices&&(p.isGetType() || (blank(p.baseUrl) && ("google".equals(p.name)||"mymemory".equals(p.name)))), edge=!voices&&LanguageSupport.isEdge(p);
@@ -489,6 +649,8 @@ public final class StudySettingsScreen extends Screen {
             case MENU -> tr("group.contextMenu"); case LOOK -> tr("group.chatAppearance");
             case SEARCH -> tr("group.chatSearch"); case POSITION -> tr("text.chatpatches.group.buttonPosition");
             case HISTORY -> tr("group.chatHistory"); case PROVIDER -> providerName(editing)+(editing.slot>0?"   #"+editing.slot:"");
+            case MODELS -> tr("s.loadModels"); case OPTIONS -> tr("s.options") + (editing.slot>0?"  #" + editing.slot:"");
+            case THINKING -> tr("s.thinking"); case AUTH -> tr("s.auth");
             case LANGUAGE -> tr(languageTitle);
             default -> "ChatPatches";
         };
@@ -508,9 +670,10 @@ public final class StudySettingsScreen extends Screen {
         int bh=compact?19:21;
         y=hy+(sub?0:bar)+5;
         if(page==Page.SERVICES)y+=bar+3;
-        if(page==Page.LANGUAGE){
-            search=input(x,y,span,bar,"s.search",false);
-            search.setMaxLength(70);search.setHint(label("s.search").copy().withColor(DIM));
+        if(page==Page.LANGUAGE || page==Page.MODELS){
+            String hint=page==Page.MODELS?"s.modelSearch":"s.search";
+            search=input(x,y,span,bar,hint,false);
+            search.setMaxLength(128); search.setHint(label(hint).copy().withColor(DIM));
             search.setValue(query);search.setResponder(v->{query=v;refreshSearch=true;});
             addRenderableWidget(search);y+=bar+4;
         }
@@ -559,7 +722,7 @@ public final class StudySettingsScreen extends Screen {
             pill(x+100,by,21,bh,"=>",false,()->scroll(capacity)).active=first+capacity<rows.size();
             art.add(g->centered(g,(first+1)+"-"+(first+capacity)+"/"+rows.size(),x+21,by+(bh-8)/2,79,DIM));
         }
-        if(page==Page.LANGUAGE) {
+        if(page==Page.LANGUAGE || page==Page.MODELS) {
             art.add(g->text(g,tr("s.choose"),Math.max(x+126,right-font.width(tr("s.choose"))),by+(bh-8)/2,span-126,DIM));
         } else {
             pill(right-sw-cw-5,by,cw,bh,"s.cancel",false,this::cancel);
@@ -567,12 +730,13 @@ public final class StudySettingsScreen extends Screen {
         }
         art.add(g->{
             g.fill(left+1,fy,left+w-1,fy+1,LINE);
-            if(!warning.isEmpty())text(g,warning,x,by+(bh-8)/2,span-sw-cw-8,WARN);
-            else if(page!=Page.LANGUAGE && rows.size()<=capacity) {
-                String status=page==Page.TRANSLATE&&!d.t.enabled?tr("s.translateOff"):
+            if(!warning.isEmpty() && rows.size()<=capacity)text(g,warning,x,by+(bh-8)/2,span-sw-cw-8,WARN);
+            else if(page!=Page.LANGUAGE && page!=Page.MODELS && rows.size()<=capacity) {
+                String status=page==Page.PROVIDER && subscription(editing) ? tr("s.keyShort") : page==Page.TRANSLATE&&!d.t.enabled?tr("s.translateOff"):
                         page==Page.READ&&!d.r.enabled?tr("s.readOff"):"";
                 String dirty=d.dirty?tr("s.unsaved"):"";
                 int space=span-sw-cw-12;
+                if (page==Page.PROVIDER && subscription(editing)) dirty="";
                 if(!dirty.isEmpty() && (status.isEmpty() || font.width(status+"   "+dirty)>space)) status=dirty;
                 else if(!dirty.isEmpty()) status+="   "+dirty;
                 text(g,status,x+3,by+(bh-8)/2,space,WARN);
@@ -585,7 +749,7 @@ public final class StudySettingsScreen extends Screen {
                 box(g,x,yy,15,14,MINT);
                 glyph(g,x+3,yy+3,3,INK);
                 text(g,"ChatPatches",x+21,yy+3,span/2-22,TEXT);
-                if(span>320) text(g,"2.5",x+27+font.width("ChatPatches"),yy+3,26,DIM);
+                if(span>320) text(g,"2.6",x+27+font.width("ChatPatches"),yy+3,26,DIM);
             }
             if(rows.size()>capacity){
                 int track=step*capacity-2;

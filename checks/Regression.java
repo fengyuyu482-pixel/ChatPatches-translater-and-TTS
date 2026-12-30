@@ -23,6 +23,7 @@ public final class Regression {
         checkTokens();
         checkServiceSettings();
         checkTranslation();
+        checkSubscriptions();
         checkSpeech();
         System.out.println("PASS all offline checks");
     }
@@ -191,6 +192,133 @@ public final class Regression {
         TranslationManager.translate("limit",List.of());
         check(TranslationManager.isCoolingDown("1") && !TranslationManager.isCircuitOpen("1"),"429");
         System.out.println("PASS concurrent success, cancellation, cached substitution, faults and 429");
+    }
+
+    static void checkSubscriptions() throws Exception {
+        var cfg = new TranslateConfig();
+        cfg.connectCheckEnabled = false;
+        cfg.timeoutMs = 8000;
+        var old = new ApiProvider();
+        old.slot = 5;
+        old.name = "deepseek";
+        old.title = "Google 免费 本地 混元";
+        old.model = "deepseek-flash";
+        old.baseUrl = "https://api.deepseek.com/v1";
+        old.extraBody = Map.of("thinking", Map.of("type", "disabled"));
+        cfg.providers.add(old);
+        ConfigStore.setTranslateForTest(cfg);
+        ConfigStore.migrateTranslate(cfg);
+        check(cfg.providers.size() == 1 && cfg.timeoutMs == 8000 && old.model.equals("deepseek-flash"), "no forced migration");
+        check(old.route == TranslationRoute.ONLINE && LanguageSupport.supports(old, "日语"), "name-independent capabilities");
+        check(ThinkingMode.of(old) == ThinkingMode.DISABLED, "legacy thinking");
+        check(Language.find("日语").supports("local") && !Language.find("日语").supports("hunyuan"), "generic local model");
+        check(ApiEndpoint.speechModels("http://localhost:8888").getPath().equals("/v1/models"), "local speech catalog");
+        check(ApiEndpoint.speech("https://example.invalid/api/v2?x=y").toString().endsWith("/api/v2/audio/speech?x=y"), "custom TTS prefix");
+        var body = new com.google.gson.JsonObject();
+        ThinkingMode.AUTO.apply(body, old.baseUrl);
+        check(body.getAsJsonObject("thinking").get("type").getAsString().equals("disabled"), "official auto");
+        ThinkingMode.AUTO.apply(body, "https://api.deepseek.com.example.invalid/v1");
+        check(body.size() == 0, "unknown vendor gets standard payload");
+        ThinkingMode.EFFORT_NONE.apply(body, old.baseUrl);
+        check(body.size() == 1 && body.get("reasoning_effort").getAsString().equals("none"), "no mixed parameters");
+        check(!ApiEndpoint.local("https://gateway.invalid/localhost") && !ApiEndpoint.valid("ftp://example.invalid"), "URL validation");
+        var backup = new ApiProvider();
+        backup.slot = 5;
+        backup.subscription = true;
+        backup.route = TranslationRoute.ONLINE;
+        backup.title = old.title;
+        var free = new ApiProvider();
+        free.name = "bili";
+        free.title = "OpenAI";
+        free.slot = 1;
+        cfg.providers.addAll(List.of(backup, free));
+        cfg.nextSlot = 9;
+        ConfigStore.assignSlots(cfg);
+        check(backup.slot == 10 && old.slot == 5, "repair duplicate IDs");
+        cfg.activeProvider = "10";
+        cfg.outgoingProvider = "5";
+        check(TranslationRoute.ordered(cfg, false).equals(List.of(backup, old, free)), "inbound preference");
+        check(TranslationRoute.ordered(cfg, true).equals(List.of(old, backup, free)), "outbound preference");
+        cfg.freeApiEnabled = false;
+        check(!ConfigStore.translateOrder().contains(free), "free gate");
+        var voices = ConfigStore.defaultReadAloud();
+        voices.activeProvider = "6";
+        voices.providers.getFirst().enabled = true;
+        voices.providers.getFirst().baseUrl = "https://example.invalid/v1";
+        ConfigStore.setReadAloudForTest(voices);
+        check(ConfigStore.speakOrder().getFirst().slot == 6, "explicit voice selection");
+        check(OpenAiCompatibleProvider.parseChatCompletions("{\"choices\":[{\"message\":{\"content\":[{\"type\":\"reasoning\",\"text\":\"hidden\"},{\"type\":\"text\",\"text\":\"译文\"}]}}]}").equals("译文"), "text parts only");
+        String reason = "{\"choices\":[{\"message\":{\"content\":\"\",\"reasoning_content\":\"internal\"}}]}";
+        try { OpenAiCompatibleProvider.parseChatCompletions(reason); throw new AssertionError("reason surfaced"); }
+        catch (IllegalStateException expected) { check(!expected.getMessage().contains("internal"), "no reasoning in errors"); }
+
+        var log = new CopyOnWriteArrayList<String>();
+        var requests = new CopyOnWriteArrayList<String>();
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", e -> {
+            String path = e.getRequestURI().toString();
+            String auth = e.getRequestHeaders().getFirst("X-Test-Api");
+            log.add(e.getRequestMethod() + " " + path + " " + ("mock".equals(auth) ? "custom" : "other"));
+            requests.add(new String(e.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            int status = 200;
+            String result = "{\"choices\":[{\"message\":{\"content\":\"早上好\"}}]}";
+            if (path.startsWith("/limit/")) { status = 429; result = "max_tokens"; }
+            else if (path.startsWith("/redirect/")) { status = 307; e.getResponseHeaders().add("Location", "/v1/models"); }
+            else if (path.startsWith("/missing/")) { status = 404; result = "absent"; }
+            else if (path.startsWith("/slow/")) { try { Thread.sleep(425); } catch (InterruptedException ignored) {} }
+            else if (path.contains("/models")) result = "{\"data\":[{\"id\":\"custom-chat\"},{\"id\":\"custom-chat\"}]}";
+            else if (path.contains("/audio/speech")) result = "{\"error\":\"not audio\"}";
+            else if (path.startsWith("/reason/")) result = reason;
+            byte[] data = result.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            e.getResponseHeaders().set("Content-Type", "application/json");
+            e.sendResponseHeaders(status, data.length);
+            try (var stream = e.getResponseBody()) { stream.write(data); }
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            backup.baseUrl = base + "/v1/chat/completions?api-version=test%2B1";
+            backup.apiKey = "mock";
+            backup.authHeader = "X-Test-Api";
+            backup.authPrefix = "";
+            backup.model = "custom-chat";
+            var chat = new OpenAiCompatibleProvider("test", backup);
+            check(chat.probe().ok() && log.equals(List.of("GET /v1/models?api-version=test%2B1 custom")), "GET only, full path, raw query");
+            backup.model = "unknown";
+            check(!chat.probe().ok() && log.size() == 2, "wrong model not accepted");
+            backup.model = "custom-chat";
+            check(chat.translate("hello", "英语", "简体中文", List.of(), List.of(), null, 2000).equals("早上好"), "custom translation");
+            check(log.getLast().equals("POST /v1/chat/completions?api-version=test%2B1 custom"), "query intact");
+            check(!requests.getLast().contains("thinking") && requests.getLast().contains("Mandarin Chinese"), "generic registry, no vendor fields");
+            backup.thinkingMode = ThinkingMode.ENABLE_THINKING_FALSE;
+            chat.translate("test", "英语", "简体中文", List.of(), List.of(), null, 2000);
+            check(requests.getLast().contains("\"enable_thinking\":false"), "per-subscription disable");
+            log.clear();
+            for (String name : List.of("missing", "redirect")) {
+                backup.baseUrl = base + "/" + name;
+                check(!chat.probe().ok(), "unsupported /models");
+            }
+            check(log.size() == 2 && log.stream().allMatch(x -> x.startsWith("GET")), "no post or redirect");
+            backup.baseUrl = base + "/v1";
+            backup.ttsModel = "example";
+            check(!new OpenAiTtsProvider(backup).probe().ok() && log.getLast().equals("POST /v1/audio/speech custom"), "TTS auth and invalid audio");
+            cfg.sourceLanguage = "英语";
+            cfg.targetLanguage = "简体中文";
+            cfg.hedgeStaggerMs = 200;
+            cfg.timeoutMs = 2000;
+            old.baseUrl = base + "/v1";
+            TranslationManager.resetCooldown();
+            for (String name : List.of("slow", "reason", "limit")) {
+                log.clear();
+                backup.baseUrl = base + "/" + name;
+                TranslationManager.rebuild();
+                check("早上好".equals(TranslationManager.translate("good morning everyone", List.of())), "chain " + name);
+                check(log.size() == (name.equals("slow") ? 1 : 2), "paid sequencing and single retry " + name);
+                check(log.getFirst().contains("/" + name + "/"), "preferred first");
+            }
+            check(TranslationManager.isCoolingDown("10") && !TranslationManager.isCoolingDown("5"), "429 scoped to one subscription");
+        } finally { server.stop(0); TranslationManager.resetCooldown(); }
+        System.out.println("PASS subscription migration, model list, auth, thinking, serial paid calls, fallback, TTS and 429");
     }
 
     static void checkSpeech() throws Exception {

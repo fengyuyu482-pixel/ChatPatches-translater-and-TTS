@@ -1,5 +1,11 @@
 # Changelog
 
+## Chat Patches `2.6.0` for Minecraft 1.21.11 on Fabric
+- Add separate compatible chat and speech subscriptions, searchable model lists, authentication choices and per-direction preferences.
+- Keep legacy model IDs and thinking settings. Make reasoning switches optional per subscription. Reject reasoning-only output.
+- Resolve routes independently of display names. Serialize primary attempts and keep staggered fallback for free services.
+- Preserve endpoint queries and avoid redirects, cross-vendor key discovery and automatic generation requests during model lookup.
+
 ## Chat Patches `2.5.0` for Minecraft 1.21.11 on Fabric
 - Native settings pages, staged edits and slot-based service controls. No YACL required.
 

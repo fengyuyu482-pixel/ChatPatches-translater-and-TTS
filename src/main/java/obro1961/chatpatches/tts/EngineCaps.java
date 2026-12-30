@@ -50,6 +50,7 @@ public final class EngineCaps {
         String type = p.type == null ? "" : p.type.toLowerCase(Locale.ROOT);
         if (type.equals("local") || type.equals("system")) return "system";
         if (type.equals("piper") || type.equals("kokoro") || type.equals("sovits")) return type;
+        if (p.subscription || type.equals("openai")) return "openai_tts";
         if (p.baseUrl != null && p.baseUrl.contains(":9880")) return "sovits";
         return "openai_tts";
     }

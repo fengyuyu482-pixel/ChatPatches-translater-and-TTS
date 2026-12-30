@@ -37,6 +37,30 @@ public final class SmartHttp {
             .proxy(ProxySelector.getDefault())
             .build();
 
+    // Authenticated calls must never forward credentials across redirects or replay a paid POST on timeout.
+    private static final HttpClient API_DIRECT = apiClient(HttpClient.Builder.NO_PROXY);
+    private static final HttpClient API_PROXY = apiClient(ProxySelector.getDefault());
+
+    private static HttpClient apiClient(ProxySelector selector) {
+        return HttpClient.newBuilder().connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS))
+                .followRedirects(HttpClient.Redirect.NEVER).proxy(selector).build();
+    }
+
+    public static <T> HttpResponse<T> api(HttpRequest request, HttpResponse.BodyHandler<T> handler, long timeoutMs) throws Exception {
+        String host = hostOf(request.uri());
+        boolean direct = HOST_PREFERS_DIRECT.computeIfAbsent(host, SmartHttp::defaultDirectForHost);
+        long start = System.nanoTime();
+        try {
+            return sendOnce(direct ? API_DIRECT : API_PROXY, request, handler, timeoutMs);
+        } catch (java.net.ConnectException | java.net.http.HttpConnectTimeoutException failure) {
+            long remaining = timeoutMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            if (isLoopbackHost(host) || remaining <= 0) throw failure;
+            HttpResponse<T> result = sendOnce(direct ? API_PROXY : API_DIRECT, request, handler, remaining);
+            HOST_PREFERS_DIRECT.put(host, !direct);
+            return result;
+        }
+    }
+
     /** host -> true 表示直连优先，false 表示系统代理优先。 */
     private static final ConcurrentHashMap<String, Boolean> HOST_PREFERS_DIRECT = new ConcurrentHashMap<>();
 
@@ -102,7 +126,7 @@ public final class SmartHttp {
     }
 
     private static boolean isLoopbackHost(String host) {
-        return host.equals("localhost") || host.equals("127.0.0.1") || host.equals("::1") || host.endsWith(".local");
+        return host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]") || host.endsWith(".local");
     }
 
     private static boolean defaultDirectForHost(String host) {

@@ -132,8 +132,10 @@ public final class LanguageRegistry {
                 return false;
             }
             return switch (provider.toLowerCase(Locale.ROOT)) {
-                case "hunyuan", "local" -> providers.hunyuan;
-                case "deepseek", "openai" -> providers.deepseek;
+                case "hunyuan" -> providers.hunyuan;
+                case "local" -> formatted(this, "local", id) != null;
+                case "deepseek" -> providers.deepseek;
+                case "openai" -> formatted(this, "openai", id) != null;
                 case "google", "edge" -> formatted(this, provider, id) != null;
                 case "bilibili", "bili" -> providers.bilibili;
                 case "mymemory" -> providers.mymemory != null && !providers.mymemory.isBlank();

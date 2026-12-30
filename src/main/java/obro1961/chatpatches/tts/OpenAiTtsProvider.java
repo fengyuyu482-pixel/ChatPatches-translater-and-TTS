@@ -4,11 +4,10 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import obro1961.chatpatches.translate.ApiProvider;
-import obro1961.chatpatches.translate.OpenAiCompatibleProvider;
 import obro1961.chatpatches.translate.ProbeResult;
 
-import java.net.URI;
-import java.net.http.HttpRequest;
+import obro1961.chatpatches.translate.ApiEndpoint;
+import obro1961.chatpatches.translate.SmartHttp;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
@@ -51,7 +50,7 @@ public class OpenAiTtsProvider implements TtsProvider {
 
     @Override
     public String describe() {
-        return id() + " [openai-tts] baseUrl=" + cfg.baseUrl + " model=" + cfg.ttsModel
+        return id() + " [openai-tts] host=" + ApiEndpoint.host(cfg.baseUrl) + " model=" + cfg.ttsModel
                 + " voice=" + cfg.voice + " fmt=" + fmt();
     }
 
@@ -83,36 +82,24 @@ public class OpenAiTtsProvider implements TtsProvider {
         }
         if (cfg.extraBody != null) {
             for (Map.Entry<String, Object> e : cfg.extraBody.entrySet()) {
-                if ("voice_name".equals(e.getKey())) continue; // UI selection, already resolved into voice
+                if (java.util.Set.of("voice_name", "input", "voice", "model", "response_format").contains(e.getKey())) continue; // UI selection, already resolved into voice
                 body.add(e.getKey(), gson.toJsonTree(e.getValue()));
             }
         }
 
-        String base = trimSlash(cfg.baseUrl);
-        // 地址已带 /audio/speech 直接用；已带 /v1 接 /audio/speech；否则补 /v1/audio/speech
-        String speechUrl = base.endsWith("/audio/speech") ? base
-                : (base.endsWith("/v1") ? base + "/audio/speech" : base + "/v1/audio/speech");
-        HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(speechUrl))
-                .timeout(Duration.ofMillis(timeout))
-                .header("Content-Type", "application/json");
-        if (cfg.apiKey != null && !cfg.apiKey.isBlank()) {
-            rb.header("Authorization", "Bearer " + cfg.apiKey.trim());
-        }
-        HttpRequest req = rb
-                .POST(HttpRequest.BodyPublishers.ofString(gson.toJson(body)))
-                .build();
-
-        // ★ 注意收的是字节数组（音频），不是字符串
-        HttpResponse<byte[]> resp = OpenAiCompatibleProvider.sendBounded(
-                OpenAiCompatibleProvider.sharedHttp(), req, HttpResponse.BodyHandlers.ofByteArray(), timeout);
-        if (resp.statusCode() / 100 != 2) {
-            String msg = new String(resp.body(), java.nio.charset.StandardCharsets.UTF_8);
-            throw new IllegalStateException("HTTP " + resp.statusCode() + " "
-                    + (msg.length() > 200 ? msg.substring(0, 200) : msg));
-        }
+        var req = ApiEndpoint.request(cfg, ApiEndpoint.speech(cfg.baseUrl))
+                .timeout(Duration.ofMillis(timeout)).header("Content-Type", "application/json")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(gson.toJson(body))).build();
+        var resp = SmartHttp.api(req, HttpResponse.BodyHandlers.ofByteArray(), timeout);
+        if (resp.statusCode() / 100 != 2) throw new IllegalStateException("HTTP " + resp.statusCode());
         byte[] audio = resp.body();
-        if (audio == null || audio.length == 0) {
-            throw new IllegalStateException("服务端返回了空音频");
+        String mime = resp.headers().firstValue("Content-Type").orElse("").toLowerCase(java.util.Locale.ROOT);
+        if (audio == null || audio.length == 0 || mime.contains("json") || mime.startsWith("text/")) {
+            throw new IllegalStateException("接口未返回音频");
+        }
+        if ("wav".equalsIgnoreCase(fmt()) && (audio.length < 44 || audio[0] != 'R' || audio[1] != 'I'
+                || audio[2] != 'F' || audio[3] != 'F' || audio[8] != 'W' || audio[9] != 'A' || audio[10] != 'V' || audio[11] != 'E')) {
+            throw new IllegalStateException("接口未返回 WAV 音频");
         }
         return audio;
     }
@@ -131,14 +118,4 @@ public class OpenAiTtsProvider implements TtsProvider {
         }
     }
 
-    static String trimSlash(String s) {
-        if (s == null) {
-            return "";
-        }
-        String r = s.trim();
-        while (r.endsWith("/")) {
-            r = r.substring(0, r.length() - 1);
-        }
-        return r;
-    }
 }

@@ -74,6 +74,8 @@ public class ApiProvider {
      * 写死一个的话，这些家的 key 怎么填都调不通。
      */
     public String authHeader = "";
+    /** Explicit opt-out for private gateways that do not authenticate. */
+    public String authMode;
 
     /**
      * <b>鉴权头前缀</b>；留空 = 用标准值 {@code "Bearer "}（注意含尾随空格）。
@@ -82,6 +84,13 @@ public class ApiProvider {
      * {@code null}（用默认）和 {@code ""}（显式不要前缀）。
      */
     public String authPrefix = null;
+
+    /** Stable routing for translation. Null denotes an older config, resolved by TranslationRoute. */
+    public TranslationRoute route;
+    /** Only entries explicitly added by the subscription editor are removable. */
+    public boolean subscription;
+    /** Optional protocol-specific translation preference. Null preserves existing extraBody options. */
+    public ThinkingMode thinkingMode;
 
     // ---- 翻译用 ----
 
@@ -118,6 +127,10 @@ public class ApiProvider {
 
     /** 能不能当朗读源。 */
     public boolean canSpeak() {
+        if (subscription || "在线朗读".equals(name)) {
+            return ApiEndpoint.valid(baseUrl) && ttsModel != null && !ttsModel.isBlank()
+                    && ("none".equals(authMode) || ApiEndpoint.local(baseUrl) || (apiKey != null && !apiKey.isBlank()));
+        }
         if ("local".equalsIgnoreCase(type) || "system".equalsIgnoreCase(type)) {
             return true; // 本地系统语音引擎不需要地址
         }
@@ -128,7 +141,7 @@ public class ApiProvider {
             return hasHttp || hasCli;
         }
         // 本地 HTTP 引擎（GPT-SoVITS / Kokoro / 本地兼容模型）不需要 ttsModel，有地址就算可用
-        if (baseUrl != null && (baseUrl.contains("127.0.0.1") || baseUrl.contains("localhost"))) {
+        if (ApiEndpoint.local(baseUrl)) {
             return true;
         }
         return baseUrl != null && !baseUrl.isBlank() && ttsModel != null && !ttsModel.isBlank();

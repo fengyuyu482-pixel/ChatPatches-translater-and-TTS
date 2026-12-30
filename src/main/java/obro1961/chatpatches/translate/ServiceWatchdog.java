@@ -4,7 +4,6 @@ import obro1961.chatpatches.tts.ReadAloudConfig;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -113,7 +112,8 @@ public final class ServiceWatchdog {
             return;
         }
         String key = ref.key();
-        String name = obro1961.chatpatches.util.I18n.tr(ref.nameKey());
+        String label = p.displayTitle();
+        String name = (label == null || label.isBlank() ? obro1961.chatpatches.util.I18n.tr(ref.nameKey()) : label) + " #" + p.slot;
         if (ONLINE.contains(key)) {
             return;
         }
@@ -127,19 +127,15 @@ public final class ServiceWatchdog {
                     obro1961.chatpatches.util.I18n.tr("chatstudy.notice.unconfigured"));
             return;
         }
-        // ★ 翻译源还要过 readiness：端口通 ≠ 能用。
-        //   DeepSeek 空 key 时 api.deepseek.com:443 是通的，旧逻辑会报「已连接」，
-        //   但降级链因为缺 key 每次都跳过它 —— 两处判据必须一致，否则就是"显示连上、实际不翻"。
-        if (ref.key().startsWith("translate.")) {
-            String why = OpenAiCompatibleProvider.readiness(p);
-            if (why != null) {
-                MISSING.add(key);
-                OFFLINE.add(key);
-                ServiceFeedback.cantReach(key, name,
-                        obro1961.chatpatches.util.I18n.tr("chatstudy.notice.unconfigured") + "：" + why);
-                return;
-            }
+        if (ref.key().startsWith("translate.") && OpenAiCompatibleProvider.readiness(p) != null) {
+            MISSING.add(key);
+            OFFLINE.add(key);
+            ServiceFeedback.cantReach(key, name, obro1961.chatpatches.util.I18n.tr("chatstudy.notice.unconfigured"));
+            return;
         }
+        // A direct TCP check cannot validate a remote subscription or a proxy-routed service.
+        // Never block its HTTP transport or claim remote authentication succeeded here.
+        if (!ApiEndpoint.local(p.baseUrl) && !"piper".equalsIgnoreCase(p.type)) return;
         if (reachable(p)) {
             ONLINE.add(key);
             OFFLINE.remove(key);
@@ -231,44 +227,20 @@ public final class ServiceWatchdog {
     }
 
     private static Ref category(ApiProvider p, boolean tts) {
-        if (p == null) {
-            return null;
-        }
-        String type = p.type == null ? "" : p.type.toLowerCase(Locale.ROOT);
-        String name = p.name == null ? "" : p.name.toLowerCase(Locale.ROOT);
-        String title = p.title == null ? "" : p.title.toLowerCase(Locale.ROOT);
-        String text = name + " " + title;
-
-        // 免费源 / 系统语音：不探活，也不显示连接提示
-        if (text.contains("bili") || text.contains("mymemory") || text.contains("免费")) {
-            return null;
-        }
-        if (type.contains("system") || text.contains("系统语音")) {
-            return null;
-        }
-
         if (tts) {
-            if (type.contains("sovits") || text.contains("gpt-sovits")) {
-                return new Ref("tts.sovits", "chatstudy.service.sovits");
-            }
-            if (type.contains("kokoro") || text.contains("kokoro")) {
-                return new Ref("tts.kokoro", "chatstudy.service.kokoro");
-            }
-            if (type.contains("piper") || text.contains("piper")) {
-                return new Ref("tts.piper", "chatstudy.service.piper");
-            }
-            return new Ref("tts.online", "chatstudy.service.onlineTts");
+            return switch (obro1961.chatpatches.tts.EngineCaps.providerKey(p)) {
+                case "system" -> null;
+                case "sovits" -> new Ref("tts.sovits", "chatstudy.service.sovits");
+                case "kokoro" -> new Ref("tts.kokoro", "chatstudy.service.kokoro");
+                case "piper" -> new Ref("tts.piper", "chatstudy.service.piper");
+                default -> new Ref("tts.online", "chatstudy.service.onlineTts");
+            };
         }
-
-        if (text.contains("混元") || text.contains("hy-mt")) {
-            return new Ref("translate.hunyuan", "chatstudy.service.hunyuan");
-        }
-        if (type.contains("local") || text.contains("本地") || text.contains("ollama")) {
-            return new Ref("translate.local", "chatstudy.service.local");
-        }
-        if (text.contains("在线") || text.contains("deepseek") || type.contains("api")) {
-            return new Ref("translate.online", "chatstudy.service.online");
-        }
-        return null;
+        return switch (TranslationRoute.of(p)) {
+            case HUNYUAN -> new Ref("translate.hunyuan", "chatstudy.service.hunyuan");
+            case LOCAL -> new Ref("translate.local", "chatstudy.service.local");
+            case ONLINE -> new Ref("translate.online", "chatstudy.service.online");
+            default -> null;
+        };
     }
 }

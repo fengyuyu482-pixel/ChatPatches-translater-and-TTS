@@ -2,38 +2,7 @@ package obro1961.chatpatches.translate;
 
 import java.util.Locale;
 
-/**
- * <b>服务商的语言能力判定 —— 全部查 {@link LanguageRegistry}。</b>
- *
- * <h2>为什么重写</h2>
- * <p>旧实现是硬编码：本地模型一律放行「中/英/日/韩/粤」，在线一律放行全语言。
- * 两个问题：
- * <ol>
- *   <li><b>本地模型被放过太多</b> —— 混元本地实测只支持中/英，
- *       旧表却放行日语、韩语，于是德语、日语全被送进去，翻出来是乱码或被拒绝。
- *       更糟的是它<b>每次都先试本地源</b>（降级链排前面），白等一次超时。</li>
- *   <li><b>在线源被当成万能</b> —— mymemory 缺 13 个语言（威尼斯语、低地德语…），
- *       旧实现不管，请求发出去返回报错，被 {@code sanitize} 拦下才发现。</li>
- * </ol>
- *
- * <h2>新判据</h2>
- * <p>直接问注册表：<b>这门语言能不能用这个 provider 翻</b>。
- * 注册表的 {@code providers} 字段就是从能力和实测得来的：
- * <pre>
- *   hunyuan   → 仅 cmn / eng
- *   deepseek  → 全语言
- *   bilibili  → 全语言
- *   mymemory  → 72/85（13 个没有 langpair 代码）
- * </pre>
- *
- * <p><b>表即穷举</b>：注册表里 {@code providers} 这一列就是这家服务的<b>完整能力边界</b>。
- * 表里是 {@code false} 的，就是<b>真翻不了</b>，不是"没测过"。
- * 所以判定逻辑只有一句查表，没有任何经验判断。
- *
- * <p><b>认不出的服务商一律视为不支持</b> —— 表既然是穷举的，表里没有的就不在这套体系内。
- * 跳过并由降级链交给下一个支持的源，同时打一行 warn 说明原因（不静默）。
- * 用户新加了源却翻不了时，日志里能直接看到"不在能力表内"。
- */
+/** Resolve transport capabilities through the same routing rules as the scheduler. */
 public final class LanguageSupport {
 
     private LanguageSupport() {
@@ -100,7 +69,7 @@ public final class LanguageSupport {
     }
 
     public static boolean isEdge(ApiProvider p) {
-        return p != null && ("edge".equalsIgnoreCase(p.type) || nz(p.baseUrl).contains("edge.cognitive.microsofttranslator"));
+        return p != null && TranslationRoute.of(p) == TranslationRoute.EDGE;
     }
 
     static String getKey(String endpoint) {
@@ -115,41 +84,8 @@ public final class LanguageSupport {
         return "auto".equalsIgnoreCase(t) || "自动检测".equals(t);
     }
 
-    /**
-     * 配置项 → 注册表里的 provider 键。
-     *
-     * <p>认的方式和 {@code ServiceWatchdog.refFor} 一致（按 name/title/baseUrl 关键字），
-     * 这样日志里显示的服务名和这里是同一个判断。
-     *
-     * @return {@code null} 表示注册表不认识这个源
-     */
     public static String providerKey(ApiProvider p) {
-        if (p == null) {
-            return null;
-        }
-        String text = (nz(p.name) + " " + nz(p.title) + " " + nz(p.baseUrl) + " " + nz(p.endpoint))
-                .toLowerCase(Locale.ROOT);
-
-        if (isEdge(p)) return "edge";
-        if (p.isGetType()) return getKey(p.endpoint);
-        if (text.contains("bili")) return "bilibili";
-        if (text.contains("混元") || text.contains("hunyuan") || text.contains("hy-mt")) {
-            return "hunyuan";
-        }
-        if (text.contains("deepseek")) {
-            return "deepseek";
-        }
-        // 本地端点（127.0.0.1 / localhost / [::1] / type=local）→ 当作本地小模型能力集
-        if ("local".equalsIgnoreCase(p.type) || OpenAiCompatibleProvider.isLocalEndpoint(p.baseUrl)) {
-            return "local";
-        }
-        // 通解：任何填了 baseUrl（OpenAI 兼容接口）或 endpoint（自定义 GET）的云端源，
-        // 无论 type 写成 "api" / "openai" / 留空，一律按通用云端全语言能力处理。
-        boolean hasBase = p.baseUrl != null && !p.baseUrl.isBlank();
-        if (hasBase || p.isGetType() || text.contains("在线") || "api".equalsIgnoreCase(p.type)) {
-            return "openai";
-        }
-        return null;
+        return p == null ? null : TranslationRoute.of(p).languageKey;
     }
 
     private static String nz(String s) {

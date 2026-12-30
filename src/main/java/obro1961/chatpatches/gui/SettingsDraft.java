@@ -18,12 +18,13 @@ final class SettingsDraft {
     final Config display = new Config();
     final List<ApiProvider> translations = new ArrayList<>(), voices = new ArrayList<>();
     private final Set<ApiProvider> added = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<ApiProvider> changed = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<ApiProvider,String> oldUrls = new IdentityHashMap<>();
     private final Map<ApiProvider,String> oldKeys = new IdentityHashMap<>();
     private final Set<ApiProvider> replaced = Collections.newSetFromMap(new IdentityHashMap<>());
     boolean dirty;
 
-    private static <T> T copy(T source, Class<T> type) {
+    static <T> T copy(T source, Class<T> type) {
         return GSON.fromJson(GSON.toJsonTree(source), type);
     }
 
@@ -45,6 +46,7 @@ final class SettingsDraft {
             rows.add(p);
         }
         for (ApiProvider p : defaults) {
+            if ("在线".equals(p.name) && rows.stream().anyMatch(x -> "deepseek".equalsIgnoreCase(x.name))) continue;
             if (rows.stream().anyMatch(x -> p.name.equals(x.name) || (p.name.equals("bili") && "bilibili".equals(x.name)))) continue;
             p.enabled = false;
             p.slot = 0;
@@ -53,10 +55,42 @@ final class SettingsDraft {
         }
     }
 
+    ApiProvider addSubscription(boolean speech) {
+        ApiProvider p = new ApiProvider();
+        p.enabled = false;
+        p.subscription = true;
+        p.type = "openai";
+        if (!speech) p.route = TranslationRoute.ONLINE;
+        (speech ? voices : translations).add(p);
+        added.add(p);
+        touch(p);
+        p.name = "subscription-" + p.slot;
+        return p;
+    }
+
+    void removeSubscription(ApiProvider p, boolean speech) {
+        if (!p.subscription) return;
+        String id = Integer.toString(p.slot);
+        if (speech) {
+            voices.remove(p);
+            r.providers.remove(p);
+            if (id.equals(r.activeProvider)) r.activeProvider = "";
+        } else {
+            translations.remove(p);
+            t.providers.remove(p);
+            if (id.equals(t.activeProvider)) t.activeProvider = "";
+            if (id.equals(t.outgoingProvider)) t.outgoingProvider = "";
+        }
+        dirty = true;
+    }
+
     static boolean blank(String s) { return s == null || s.isBlank(); }
+
+    boolean touched(ApiProvider p) { return changed.contains(p); }
 
     void touch(ApiProvider p) {
         dirty = true;
+        changed.add(p);
         if (!added.remove(p)) return;
         if (translations.contains(p)) {
             p.slot = ++t.nextSlot;
@@ -73,6 +107,11 @@ final class SettingsDraft {
     void address(ApiProvider p, boolean get, String value) {
         touch(p);
         if (get) p.endpoint = value; else p.baseUrl = value;
+        if (!get && oldUrls.containsKey(p) && !Objects.equals(oldUrls.get(p), destination(p))
+                && p.thinkingMode == null && ThinkingMode.of(p) != ThinkingMode.CUSTOM) {
+            // Do not carry a legacy vendor-specific flag to a new gateway.
+            p.thinkingMode = ThinkingMode.AUTO;
+        }
     }
     void key(ApiProvider p, String value) {
         if (value.isBlank()) { replaced.remove(p); p.apiKey = oldKeys.getOrDefault(p, ""); return; }

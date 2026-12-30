@@ -99,7 +99,10 @@ public class SimpleGetProvider implements TranslateProvider {
      *         不能拿 {@code null} 拼进 URL（会请求到 {@code langpair=null|null} 然后被当成译文）
      */
     public static String buildUrlStatic(String endpoint, String text, String sourceLanguage, String targetLanguage) {
-        String key = LanguageSupport.getKey(endpoint);
+        return buildUrlFor(LanguageSupport.getKey(endpoint), endpoint, text, sourceLanguage, targetLanguage);
+    }
+
+    private static String buildUrlFor(String key, String endpoint, String text, String sourceLanguage, String targetLanguage) {
         boolean auto = sourceLanguage == null || sourceLanguage.isBlank() || "auto".equalsIgnoreCase(sourceLanguage)
                 || "自动检测".equals(sourceLanguage);
         String src = auto && key.equals("google") ? "auto" :
@@ -133,7 +136,7 @@ public class SimpleGetProvider implements TranslateProvider {
     }
 
     private String buildUrl(String text, String sourceLanguage, String targetLanguage) {
-        return buildUrlStatic(cfg.endpoint, text, sourceLanguage, targetLanguage);
+        return buildUrlFor(LanguageSupport.providerKey(cfg), cfg.endpoint, text, sourceLanguage, targetLanguage);
     }
 
     /**
